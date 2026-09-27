@@ -47,6 +47,7 @@ import com.example.barkingdog.ui.theme.BarkingDogTheme
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,11 +181,13 @@ fun CameraPreview(audioController: AudioController) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
 
-    var isCatDetected by remember { mutableStateOf(false) }
+    var isBarking by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isCatDetected) {
-        if (isCatDetected) {
+    LaunchedEffect(isBarking) {
+        if (isBarking) {
             audioController.playSong2()
+            delay(60_000L) // Keep playing barking sound for 1 minute
+            isBarking = false
         } else {
             audioController.playSong1()
         }
@@ -222,7 +225,9 @@ fun CameraPreview(audioController: AudioController) {
                                 imageLabeler.process(image)
                                     .addOnSuccessListener { labels ->
                                         val hasCat = labels.any { it.text.equals("Cat", ignoreCase = true) && it.confidence >= 0.70f }
-                                        isCatDetected = hasCat
+                                        if (hasCat && !isBarking) {
+                                            isBarking = true
+                                        }
                                     }
                                     .addOnCompleteListener {
                                         imageProxy.close()
