@@ -3,6 +3,7 @@ package com.example.barkingdog
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.WindowManager
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
 class AudioController(private val context: Context) : DefaultLifecycleObserver {
     private var mediaPlayer: MediaPlayer? = null
     private var currentSong: Int = 0
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     fun playSong1() {
         if (currentSong == 1) return
@@ -78,6 +80,15 @@ class AudioController(private val context: Context) : DefaultLifecycleObserver {
     fun playSong2() {
         if (currentSong == 2) return
         currentSong = 2
+        
+        // Maximize the media volume
+        try {
+            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, 0)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        
         play(R.raw.song2, loop = true)
     }
 
