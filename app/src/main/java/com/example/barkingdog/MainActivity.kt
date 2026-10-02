@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -137,35 +138,49 @@ fun CameraScreen() {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val audioController = remember { AudioController(context) }
+    val bleManager = remember { ApitorBleManager(context) }
 
     DisposableEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.addObserver(audioController)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(audioController)
             audioController.stopAudio()
+            bleManager.closeConnection()
         }
     }
 
-    var hasCameraPermission by remember { mutableStateOf(
-        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    ) }
+    val permissions = mutableListOf(Manifest.permission.CAMERA)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+        permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+    } else {
+        permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    var hasRequiredPermissions by remember {
+        mutableStateOf(permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED })
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { granted -> hasCameraPermission = granted }
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+        onResult = { grantedMap ->
+            hasRequiredPermissions = grantedMap.values.all { it }
+        }
     )
 
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission) {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+    LaunchedEffect(hasRequiredPermissions) {
+        if (!hasRequiredPermissions) {
+            permissionLauncher.launch(permissions.toTypedArray())
+        } else {
+            bleManager.startScanning()
         }
     }
 
-    if (hasCameraPermission) {
-        CameraPreview(audioController = audioController)
+    if (hasRequiredPermissions) {
+        CameraPreview(audioController = audioController, bleManager = bleManager)
     } else {
         PermissionDeniedScreen {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+            permissionLauncher.launch(permissions.toTypedArray())
         }
     }
 }
@@ -177,17 +192,17 @@ fun PermissionDeniedScreen(onRequestPermission: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Camera permission is required to detect cats.")
+        Text("Camera and Bluetooth permissions are required.")
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onRequestPermission) {
-            Text("Grant Permission")
+            Text("Grant Permissions")
         }
     }
 }
 
 @OptIn(ExperimentalGetImage::class)
 @Composable
-fun CameraPreview(audioController: AudioController) {
+fun CameraPreview(audioController: AudioController, bleManager: ApitorBleManager) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
@@ -197,6 +212,7 @@ fun CameraPreview(audioController: AudioController) {
     LaunchedEffect(isBarking) {
         if (isBarking) {
             audioController.playSong2()
+            bleManager.moveForward()
             delay(60_000L) // Keep playing barking sound for 1 minute
             isBarking = false
         } else {
