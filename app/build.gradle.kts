@@ -62,4 +62,8 @@ dependencies {
 
     // ML Kit Image Labeling
     implementation("com.google.mlkit:image-labeling:17.0.9")
+
+    // Nordic BLE Library
+    implementation("no.nordicsemi.android:ble-ktx:2.6.1")
+    implementation("no.nordicsemi.android.support.v18:scanner:1.6.0")
 }

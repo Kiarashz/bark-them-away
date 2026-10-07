@@ -212,8 +212,12 @@ fun CameraPreview(audioController: AudioController, bleManager: ApitorBleManager
     LaunchedEffect(isBarking) {
         if (isBarking) {
             audioController.playSong2()
-            bleManager.moveForward()
-            delay(60_000L) // Keep playing barking sound for 1 minute
+            bleManager.moveForwardAndLightRed()
+            delay(2000L)
+            bleManager.moveBackwardAndLightGreen()
+            delay(2000L)
+            bleManager.stopMovementAndLights()
+            delay(56_000L) // Keep playing barking sound for the rest of the 1 minute
             isBarking = false
         } else {
             audioController.playSong1()
