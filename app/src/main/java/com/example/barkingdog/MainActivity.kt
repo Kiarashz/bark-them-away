@@ -19,27 +19,42 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -82,7 +97,6 @@ class AudioController(private val context: Context) : DefaultLifecycleObserver {
         if (currentSong == 2) return
         currentSong = 2
         
-        // Maximize the media volume
         try {
             val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, 0)
@@ -139,6 +153,10 @@ fun CameraScreen() {
 
     val audioController = remember { AudioController(context) }
     val bleManager = remember { ApitorBleManager(context) }
+    val robotStatus by bleManager.connectionStatus.collectAsState()
+
+    var showPrompt by remember { mutableStateOf(true) }
+    var useRobot by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.addObserver(audioController)
@@ -149,12 +167,18 @@ fun CameraScreen() {
         }
     }
 
-    val permissions = mutableListOf(Manifest.permission.CAMERA)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        permissions.add(Manifest.permission.BLUETOOTH_SCAN)
-        permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
-    } else {
-        permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+    // Determine required permissions based on choice
+    val permissions = remember(useRobot) {
+        val list = mutableListOf(Manifest.permission.CAMERA)
+        if (useRobot) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                list.add(Manifest.permission.BLUETOOTH_SCAN)
+                list.add(Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                list.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
+        list
     }
 
     var hasRequiredPermissions by remember {
@@ -168,19 +192,84 @@ fun CameraScreen() {
         }
     )
 
-    LaunchedEffect(hasRequiredPermissions) {
-        if (!hasRequiredPermissions) {
-            permissionLauncher.launch(permissions.toTypedArray())
-        } else {
-            bleManager.startScanning()
+    LaunchedEffect(useRobot, hasRequiredPermissions, showPrompt) {
+        if (!showPrompt) {
+            val allGranted = permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+            hasRequiredPermissions = allGranted
+            if (!allGranted) {
+                permissionLauncher.launch(permissions.toTypedArray())
+            } else if (useRobot) {
+                bleManager.startScanning()
+            }
         }
     }
 
-    if (hasRequiredPermissions) {
-        CameraPreview(audioController = audioController, bleManager = bleManager)
-    } else {
-        PermissionDeniedScreen {
-            permissionLauncher.launch(permissions.toTypedArray())
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (hasRequiredPermissions && !showPrompt) {
+            CameraPreview(
+                audioController = audioController,
+                bleManager = bleManager,
+                useRobot = useRobot,
+                robotStatus = robotStatus
+            )
+        } else if (!showPrompt) {
+            PermissionDeniedScreen {
+                permissionLauncher.launch(permissions.toTypedArray())
+            }
+        }
+
+        if (showPrompt) {
+            AlertDialog(
+                onDismissRequest = { /* Require explicit selection */ },
+                title = {
+                    Text(
+                        text = "Apitor Robot J Setup",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
+                },
+                text = {
+                    Column {
+                        Text(
+                            text = "Would you like to connect to Apitor Robot J?",
+                            fontSize = 16.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                            )
+                        ) {
+                            Text(
+                                text = "⚠️ Please make sure your Robot J is turned ON before connecting.",
+                                modifier = Modifier.padding(12.dp),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            useRobot = true
+                            showPrompt = false
+                        }
+                    ) {
+                        Text("Connect to Robot J")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = {
+                            useRobot = false
+                            showPrompt = false
+                        }
+                    ) {
+                        Text("Ignore using Robot J")
+                    }
+                }
+            )
         }
     }
 }
@@ -192,7 +281,7 @@ fun PermissionDeniedScreen(onRequestPermission: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Camera and Bluetooth permissions are required.")
+        Text("Camera and required permissions are needed.")
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onRequestPermission) {
             Text("Grant Permissions")
@@ -202,7 +291,12 @@ fun PermissionDeniedScreen(onRequestPermission: () -> Unit) {
 
 @OptIn(ExperimentalGetImage::class)
 @Composable
-fun CameraPreview(audioController: AudioController, bleManager: ApitorBleManager) {
+fun CameraPreview(
+    audioController: AudioController,
+    bleManager: ApitorBleManager,
+    useRobot: Boolean,
+    robotStatus: RobotConnectionStatus
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
@@ -212,12 +306,16 @@ fun CameraPreview(audioController: AudioController, bleManager: ApitorBleManager
     LaunchedEffect(isBarking) {
         if (isBarking) {
             audioController.playSong2()
-            bleManager.moveForwardAndLightRed()
-            delay(2000L)
-            bleManager.moveBackwardAndLightGreen()
-            delay(2000L)
-            bleManager.stopMovementAndLights()
-            delay(56_000L) // Keep playing barking sound for the rest of the 1 minute
+            if (useRobot) {
+                bleManager.moveForwardAndLightRed()
+                delay(2000L)
+                bleManager.moveBackwardAndLightGreen()
+                delay(2000L)
+                bleManager.stopMovementAndLights()
+                delay(56_000L)
+            } else {
+                delay(60_000L)
+            }
             isBarking = false
         } else {
             audioController.playSong1()
@@ -225,67 +323,96 @@ fun CameraPreview(audioController: AudioController, bleManager: ApitorBleManager
     }
 
     DisposableEffect(Unit) {
-        // Initially play song 1
         audioController.playSong1()
-        onDispose {
-            // Controller is stopped by lifecycle observer, but we can safely do it here too if needed
-        }
+        onDispose {}
     }
 
-    AndroidView(
-        factory = { ctx ->
-            val previewView = PreviewView(ctx)
-            val executor = ContextCompat.getMainExecutor(ctx)
-            val imageLabeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                val previewView = PreviewView(ctx)
+                val executor = ContextCompat.getMainExecutor(ctx)
+                val imageLabeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
 
-            cameraProviderFuture.addListener({
-                val cameraProvider = cameraProviderFuture.get()
+                cameraProviderFuture.addListener({
+                    val cameraProvider = cameraProviderFuture.get()
 
-                val preview = Preview.Builder().build().also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
-
-                val imageAnalyzer = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-                    .also { analysis ->
-                        analysis.setAnalyzer(executor) { imageProxy ->
-                            val mediaImage = imageProxy.image
-                            if (mediaImage != null) {
-                                val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                imageLabeler.process(image)
-                                    .addOnSuccessListener { labels ->
-                                        val hasCat = labels.any { it.text.equals("Cat", ignoreCase = true) && it.confidence >= 0.70f }
-                                        if (hasCat && !isBarking) {
-                                            isBarking = true
-                                        }
-                                    }
-                                    .addOnCompleteListener {
-                                        imageProxy.close()
-                                    }
-                            } else {
-                                imageProxy.close()
-                            }
-                        }
+                    val preview = Preview.Builder().build().also {
+                        it.surfaceProvider = previewView.surfaceProvider
                     }
 
-                val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                    val imageAnalyzer = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                        .also { analysis ->
+                            analysis.setAnalyzer(executor) { imageProxy ->
+                                val mediaImage = imageProxy.image
+                                if (mediaImage != null) {
+                                    val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                    imageLabeler.process(image)
+                                        .addOnSuccessListener { labels ->
+                                            val hasCat = labels.any { it.text.equals("Cat", ignoreCase = true) && it.confidence >= 0.70f }
+                                            if (hasCat && !isBarking) {
+                                                isBarking = true
+                                            }
+                                        }
+                                        .addOnCompleteListener {
+                                            imageProxy.close()
+                                        }
+                                } else {
+                                    imageProxy.close()
+                                }
+                            }
+                        }
 
-                try {
-                    cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        cameraSelector,
-                        preview,
-                        imageAnalyzer
-                    )
-                } catch(e: Exception) {
-                    e.printStackTrace()
-                }
-            }, executor)
+                    val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
 
-            previewView
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+                    try {
+                        cameraProvider.unbindAll()
+                        cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            cameraSelector,
+                            preview,
+                            imageAnalyzer
+                        )
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }, executor)
+
+                previewView
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Robot Status Banner overlay at the top if Robot mode is enabled
+        if (useRobot) {
+            val (statusText, statusBgColor) = when (robotStatus) {
+                RobotConnectionStatus.CONNECTED -> "Robot J Connected" to Color(0xFF2E7D32)
+                RobotConnectionStatus.CONNECTING -> "Connecting to Robot J..." to Color(0xFFF57C00)
+                RobotConnectionStatus.SCANNING -> "Scanning for Robot J..." to Color(0xFF0288D1)
+                RobotConnectionStatus.ERROR -> "Robot J Connection Error" to Color(0xFFD32F2F)
+                RobotConnectionStatus.DISCONNECTED -> "Robot J Disconnected" to Color(0xFF616161)
+                RobotConnectionStatus.IDLE -> "Robot J Idle" to Color(0xFF616161)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp, start = 16.dp, end = 16.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Text(
+                    text = statusText,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .background(statusBgColor, shape = RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
 }
