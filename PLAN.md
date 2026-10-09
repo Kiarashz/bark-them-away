@@ -107,7 +107,7 @@ This document serves as the master execution plan for building and testing the *
   - Unit test `CommandJournalTest.kt` verifying correct recording and LIFO inverted retrieval.
 
 ### Task 4.2: 5-Second Active Tracking FSM State
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `CatTrackerEngine.kt`
 - **Description**: Build state machine controller managing the 5.0-second tracking window and steering updates.
 - **Builder Instructions**:
@@ -176,7 +176,7 @@ This document serves as the master execution plan for building and testing the *
 | 1. BLE Protocol & Foundation | 2 | 2 | 0 | 0 |
 | 2. Connection Maintenance (Heartbeat) | 2 | 2 | 0 | 0 |
 | 3. Vision & Spatial Pipeline | 3 | 3 | 0 | 0 |
-| 4. 5s Tracking & Journaling | 2 | 0 | 0 | 2 |
+| 4. 5s Tracking & Journaling | 2 | 2 | 0 | 0 |
 | 5. Return-to-Origin Engine | 2 | 0 | 0 | 2 |
 | 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **7** | **0** | **6** |
+| **Total** | **13** | **8** | **0** | **5** |
