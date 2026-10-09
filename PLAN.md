@@ -158,7 +158,7 @@ This document serves as the master execution plan for building and testing the *
   - ViewModel unit test verifying full lifecycle state transitions (`IDLE` $\rightarrow$ `TRACKING` $\rightarrow$ `RETURNING` $\rightarrow$ `IDLE`).
 
 ### Task 6.2: Status Telemetry Overlay & Emergency Stop Control
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `RobotDashboardOverlay.kt`, [`MainActivity.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/main/java/com/example/barkingdog/MainActivity.kt)
 - **Description**: Add real-time top telemetry banner and floating emergency stop button.
 - **Builder Instructions**:
@@ -178,5 +178,5 @@ This document serves as the master execution plan for building and testing the *
 | 3. Vision & Spatial Pipeline | 3 | 3 | 0 | 0 |
 | 4. 5s Tracking & Journaling | 2 | 2 | 0 | 0 |
 | 5. Return-to-Origin Engine | 2 | 2 | 0 | 0 |
-| 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **10** | **0** | **3** |
+| 6. UI, Telemetry & Safety | 2 | 2 | 0 | 0 |
+| **Total** | **13** | **13** | **0** | **0** |

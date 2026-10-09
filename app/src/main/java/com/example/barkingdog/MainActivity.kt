@@ -301,20 +301,19 @@ fun CameraPreview(
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
 
+    val fsmViewModel = remember(bleManager) { RobotFsmViewModel(bleManager) }
+    val fsmUiState by fsmViewModel.uiState.collectAsState()
+
     var isBarking by remember { mutableStateOf(false) }
-    var detectedCat by remember { mutableStateOf<DetectedCat?>(null) }
+
+    LaunchedEffect(useRobot) {
+        fsmViewModel.setRobotEnabled(useRobot)
+    }
 
     LaunchedEffect(isBarking) {
         if (isBarking) {
             audioController.playSong2()
-            if (useRobot) {
-                bleManager.moveForwardAndLightRed()
-                delay(2000L)
-                bleManager.moveBackwardAndLightGreen()
-                delay(2000L)
-                bleManager.stopMovementAndLights()
-                delay(56_000L)
-            } else {
+            if (!useRobot) {
                 delay(60_000L)
             }
             isBarking = false
@@ -358,7 +357,7 @@ fun CameraPreview(
                                                 frameHeight = imageProxy.height,
                                                 confidenceThreshold = 0.70f
                                             )
-                                            detectedCat = cat
+                                            fsmViewModel.onCatDetected(cat)
                                             if (cat != null && !isBarking) {
                                                 isBarking = true
                                             }
@@ -393,36 +392,15 @@ fun CameraPreview(
         )
 
         // Bounding Box Overlay for Target Lock
-        CameraOverlay(detectedCat = detectedCat)
+        CameraOverlay(detectedCat = fsmUiState.detectedCat)
 
-        // Robot Status Banner overlay at the top if Robot mode is enabled
+        // Robot Dashboard & Telemetry Banner overlay if Robot mode is enabled
         if (useRobot) {
-            val (statusText, statusBgColor) = when (robotStatus) {
-                RobotConnectionStatus.CONNECTED -> "Robot J Connected" to Color(0xFF2E7D32)
-                RobotConnectionStatus.CONNECTING -> "Connecting to Robot J..." to Color(0xFFF57C00)
-                RobotConnectionStatus.SCANNING -> "Scanning for Robot J..." to Color(0xFF0288D1)
-                RobotConnectionStatus.ERROR -> "Robot J Connection Error" to Color(0xFFD32F2F)
-                RobotConnectionStatus.DISCONNECTED -> "Robot J Disconnected" to Color(0xFF616161)
-                RobotConnectionStatus.IDLE -> "Robot J Idle" to Color(0xFF616161)
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp, start = 16.dp, end = 16.dp),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Text(
-                    text = statusText,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .background(statusBgColor, shape = RoundedCornerShape(20.dp))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    textAlign = TextAlign.Center
-                )
-            }
+            RobotDashboardOverlay(
+                uiState = fsmUiState,
+                onEmergencyStopClick = { fsmViewModel.triggerEmergencyStop() },
+                onResetErrorClick = { fsmViewModel.resetErrorState() }
+            )
         }
     }
 }
