@@ -25,7 +25,7 @@ This document serves as the master execution plan for building and testing the *
   - Add unit test [`ApitorProtocolTest.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/test/java/com/example/barkingdog/ApitorProtocolTest.kt) verifying byte frame alignment and command construction for M1 and M2.
 
 ### Task 1.2: BLE Manager Steering & Safety API
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: [`ApitorBleManager.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/main/java/com/example/barkingdog/ApitorBleManager.kt)
 - **Description**: Implement steering abstraction methods (`driveForward`, `turnLeft`, `turnRight`, `rotatePulse`, `emergencyStop`) in `ApitorBleManager`.
 - **Builder Instructions**:
@@ -173,10 +173,10 @@ This document serves as the master execution plan for building and testing the *
 
 | Epic | Total Tasks | Completed | In Progress | Remaining |
 |---|---|---|---|---|
-| 1. BLE Protocol & Foundation | 2 | 1 | 0 | 1 |
+| 1. BLE Protocol & Foundation | 2 | 2 | 0 | 0 |
 | 2. Connection Maintenance (Heartbeat) | 2 | 0 | 0 | 2 |
 | 3. Vision & Spatial Pipeline | 3 | 0 | 0 | 3 |
 | 4. 5s Tracking & Journaling | 2 | 0 | 0 | 2 |
 | 5. Return-to-Origin Engine | 2 | 0 | 0 | 2 |
 | 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **1** | **0** | **12** |
+| **Total** | **13** | **2** | **0** | **11** |
