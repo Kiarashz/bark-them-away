@@ -66,8 +66,9 @@ dependencies {
     implementation("androidx.camera:camera-view:${camerax_version}")
     implementation("androidx.camera:camera-mlkit-vision:${camerax_version}")
 
-    // ML Kit Image Labeling
+    // ML Kit Image Labeling & Object Detection
     implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.mlkit:object-detection:17.0.2")
 
     // Nordic BLE Library
     implementation("no.nordicsemi.android:ble-ktx:2.6.1")

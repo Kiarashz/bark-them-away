@@ -62,7 +62,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.barkingdog.ui.theme.BarkingDogTheme
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.objects.ObjectDetector
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import kotlinx.coroutines.delay
 
@@ -302,6 +302,7 @@ fun CameraPreview(
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
 
     var isBarking by remember { mutableStateOf(false) }
+    var detectedCat by remember { mutableStateOf<DetectedCat?>(null) }
 
     LaunchedEffect(isBarking) {
         if (isBarking) {
@@ -332,7 +333,7 @@ fun CameraPreview(
             factory = { ctx ->
                 val previewView = PreviewView(ctx)
                 val executor = ContextCompat.getMainExecutor(ctx)
-                val imageLabeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+                val objectDetector = SpatialAnalyzer.createObjectDetector()
 
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
@@ -349,10 +350,16 @@ fun CameraPreview(
                                 val mediaImage = imageProxy.image
                                 if (mediaImage != null) {
                                     val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                    imageLabeler.process(image)
-                                        .addOnSuccessListener { labels ->
-                                            val hasCat = labels.any { it.text.equals("Cat", ignoreCase = true) && it.confidence >= 0.70f }
-                                            if (hasCat && !isBarking) {
+                                    objectDetector.process(image)
+                                        .addOnSuccessListener { objects ->
+                                            val cat = SpatialAnalyzer.filterAndAnalyzeCat(
+                                                detectedObjects = objects,
+                                                frameWidth = imageProxy.width,
+                                                frameHeight = imageProxy.height,
+                                                confidenceThreshold = 0.70f
+                                            )
+                                            detectedCat = cat
+                                            if (cat != null && !isBarking) {
                                                 isBarking = true
                                             }
                                         }
@@ -384,6 +391,9 @@ fun CameraPreview(
             },
             modifier = Modifier.fillMaxSize()
         )
+
+        // Bounding Box Overlay for Target Lock
+        CameraOverlay(detectedCat = detectedCat)
 
         // Robot Status Banner overlay at the top if Robot mode is enabled
         if (useRobot) {

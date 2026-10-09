@@ -63,7 +63,7 @@ This document serves as the master execution plan for building and testing the *
 ## Epic 3: Spatial Detection & Camera Vision Pipeline
 
 ### Task 3.1: ML Kit Bounding Box Analyzer Integration
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `SpatialAnalyzer.kt`, [`MainActivity.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/main/java/com/example/barkingdog/MainActivity.kt)
 - **Description**: Upgrade camera image processing from basic label detection to object detection with bounding box coordinates.
 - **Builder Instructions**:
@@ -73,7 +73,7 @@ This document serves as the master execution plan for building and testing the *
   - Unit test `SpatialAnalyzer` filtering with mock detection objects and confidence levels.
 
 ### Task 3.2: Centroid Calculation & Spatial Alignment Mapping
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `SpatialAnalyzer.kt`
 - **Description**: Calculate object centroid X ratio ($X_{center}$) relative to frame width and map to spatial zones.
 - **Builder Instructions**:
@@ -83,7 +83,7 @@ This document serves as the master execution plan for building and testing the *
   - Add unit tests verifying zone classification for various bounding box coordinates.
 
 ### Task 3.3: UI Bounding Box Overlay & Visual Target Lock
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `CameraOverlay.kt`
 - **Description**: Render bounding box canvas over camera preview showing cat location and alignment zone indicator.
 - **Builder Instructions**:
@@ -175,8 +175,8 @@ This document serves as the master execution plan for building and testing the *
 |---|---|---|---|---|
 | 1. BLE Protocol & Foundation | 2 | 2 | 0 | 0 |
 | 2. Connection Maintenance (Heartbeat) | 2 | 2 | 0 | 0 |
-| 3. Vision & Spatial Pipeline | 3 | 0 | 0 | 3 |
+| 3. Vision & Spatial Pipeline | 3 | 3 | 0 | 0 |
 | 4. 5s Tracking & Journaling | 2 | 0 | 0 | 2 |
 | 5. Return-to-Origin Engine | 2 | 0 | 0 | 2 |
 | 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **4** | **0** | **9** |
+| **Total** | **13** | **7** | **0** | **6** |
