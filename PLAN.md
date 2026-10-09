@@ -149,7 +149,7 @@ This document serves as the master execution plan for building and testing the *
 ## Epic 6: Telemetry UI, FSM Orchestration & Safety Failsafes
 
 ### Task 6.1: Main FSM ViewModel Integration
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `RobotFsmViewModel.kt`, [`MainActivity.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/main/java/com/example/barkingdog/MainActivity.kt)
 - **Description**: Unify BLE connection, camera analysis, heartbeat timer, tracking engine, and return engine in a single ViewModel.
 - **Builder Instructions**:
