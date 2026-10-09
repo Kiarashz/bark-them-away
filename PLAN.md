@@ -123,7 +123,7 @@ This document serves as the master execution plan for building and testing the *
 ## Epic 5: Autonomous Reverse Return-to-Origin Execution
 
 ### Task 5.1: Inverted Command Sequence Generator
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `CommandJournal.kt`, `ReturnToOriginEngine.kt`
 - **Description**: Implement command inversion logic for LIFO playback.
 - **Builder Instructions**:
@@ -134,7 +134,7 @@ This document serves as the master execution plan for building and testing the *
   - Unit test `InversionLogicTest.kt` confirming exact mathematical inverse of arbitrary drive sequences.
 
 ### Task 5.2: Sequential Inverted Playback Engine
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `ReturnToOriginEngine.kt`
 - **Description**: Sequentially execute inverted command log entries on Robot J.
 - **Builder Instructions**:
@@ -177,6 +177,6 @@ This document serves as the master execution plan for building and testing the *
 | 2. Connection Maintenance (Heartbeat) | 2 | 2 | 0 | 0 |
 | 3. Vision & Spatial Pipeline | 3 | 3 | 0 | 0 |
 | 4. 5s Tracking & Journaling | 2 | 2 | 0 | 0 |
-| 5. Return-to-Origin Engine | 2 | 0 | 0 | 2 |
+| 5. Return-to-Origin Engine | 2 | 2 | 0 | 0 |
 | 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **8** | **0** | **5** |
+| **Total** | **13** | **10** | **0** | **3** |
