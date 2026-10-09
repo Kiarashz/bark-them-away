@@ -13,6 +13,7 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.ParcelUuid
 import android.util.Log
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -241,6 +242,21 @@ class ApitorBleManager(private val context: Context) : BleManager(context) {
 
     fun driveSteering(mode: ApitorProtocol.SteeringMode, speed: Int = 12) {
         sendCommand(ApitorProtocol.buildSteeringCommand(mode, speed))
+    }
+
+    /**
+     * Executes a brief heartbeat rotation pulse with Yellow LED indication on Robot J.
+     */
+    suspend fun performHeartbeatPulse(
+        speed: Int = 6,
+        durationMs: Long = 500L,
+        color: ApitorProtocol.LedColor = ApitorProtocol.LedColor.YELLOW
+    ) {
+        sendCommand(ApitorProtocol.buildLedCommand(color = color))
+        rotatePulse(speed = speed, clockwise = true, durationMs = durationMs)
+        delay(durationMs)
+        sendCommand(ApitorProtocol.buildStopAllCommand())
+        sendCommand(ApitorProtocol.buildLedCommand(color = ApitorProtocol.LedColor.OFF))
     }
 
     fun emergencyStop() {

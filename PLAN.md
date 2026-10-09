@@ -39,7 +39,7 @@ This document serves as the master execution plan for building and testing the *
 ## Epic 2: Connection Maintenance & Heartbeat Keep-Alive
 
 ### Task 2.1: Heartbeat Manager & Periodic Timer
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `HeartbeatManager.kt`
 - **Description**: Create a standalone or ViewModel-attached heartbeat controller that manages a 60-second periodic timer in `IDLE_MONITORING` state.
 - **Builder Instructions**:
@@ -49,7 +49,7 @@ This document serves as the master execution plan for building and testing the *
   - Write unit tests in `HeartbeatManagerTest.kt` using test dispatchers to verify timer triggers and pause/resume lifecycle.
 
 ### Task 2.2: Heartbeat Rotation Action & LED Pulse
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `HeartbeatManager.kt`, [`ApitorBleManager.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/main/java/com/example/barkingdog/ApitorBleManager.kt)
 - **Description**: Connect heartbeat expiration to execute a 500ms rotation pulse on Robot J with Yellow LED indication.
 - **Builder Instructions**:
@@ -174,9 +174,9 @@ This document serves as the master execution plan for building and testing the *
 | Epic | Total Tasks | Completed | In Progress | Remaining |
 |---|---|---|---|---|
 | 1. BLE Protocol & Foundation | 2 | 2 | 0 | 0 |
-| 2. Connection Maintenance (Heartbeat) | 2 | 0 | 0 | 2 |
+| 2. Connection Maintenance (Heartbeat) | 2 | 2 | 0 | 0 |
 | 3. Vision & Spatial Pipeline | 3 | 0 | 0 | 3 |
 | 4. 5s Tracking & Journaling | 2 | 0 | 0 | 2 |
 | 5. Return-to-Origin Engine | 2 | 0 | 0 | 2 |
 | 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **2** | **0** | **11** |
+| **Total** | **13** | **4** | **0** | **9** |
