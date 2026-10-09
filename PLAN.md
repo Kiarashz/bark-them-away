@@ -97,7 +97,7 @@ This document serves as the master execution plan for building and testing the *
 ## Epic 4: 5-Second Cat Tracking & Command Journaling Engine
 
 ### Task 4.1: Command Journal Data Structure
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: `CommandJournal.kt`
 - **Description**: Implement data class and journal log manager to store recorded movements.
 - **Builder Instructions**:
