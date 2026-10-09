@@ -1,3 +1,4 @@
+
 # Implementation & Testing Plan: Cat Tracking & Return-to-Origin for Robot J
 
 This document serves as the master execution plan for building and testing the **BarkingDog** autonomous cat tracking application on **Apitor Robot J**. 
@@ -14,7 +15,7 @@ This document serves as the master execution plan for building and testing the *
 ## Epic 1: BLE Protocol & Motor Control Foundation
 
 ### Task 1.1: Differential Motor Command Protocol Extensions
-- **Status**: `- [ ]`
+- **Status**: `- [x]`
 - **Target File(s)**: [`ApitorProtocol.kt`](file:///C:/Users/kiara/AndroidStudioProjects/BarkingDog/app/src/main/java/com/example/barkingdog/ApitorProtocol.kt)
 - **Description**: Extend `ApitorProtocol` to support explicit independent dual-motor control (M1 for Left track, M2 for Right track) and steering builders.
 - **Builder Instructions**:
@@ -172,10 +173,10 @@ This document serves as the master execution plan for building and testing the *
 
 | Epic | Total Tasks | Completed | In Progress | Remaining |
 |---|---|---|---|---|
-| 1. BLE Protocol & Foundation | 2 | 0 | 0 | 2 |
+| 1. BLE Protocol & Foundation | 2 | 1 | 0 | 1 |
 | 2. Connection Maintenance (Heartbeat) | 2 | 0 | 0 | 2 |
 | 3. Vision & Spatial Pipeline | 3 | 0 | 0 | 3 |
 | 4. 5s Tracking & Journaling | 2 | 0 | 0 | 2 |
 | 5. Return-to-Origin Engine | 2 | 0 | 0 | 2 |
 | 6. UI, Telemetry & Safety | 2 | 0 | 0 | 2 |
-| **Total** | **13** | **0** | **0** | **13** |
+| **Total** | **13** | **1** | **0** | **12** |

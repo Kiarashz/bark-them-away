@@ -40,6 +40,10 @@ class ApitorBleManager(private val context: Context) : BleManager(context) {
     private val _connectionStatus = MutableStateFlow(RobotConnectionStatus.IDLE)
     val connectionStatus: StateFlow<RobotConnectionStatus> = _connectionStatus.asStateFlow()
 
+    private val commandLock = Any()
+    private val _commandQueue = MutableStateFlow<List<ByteArray>>(emptyList())
+    val commandQueue: StateFlow<List<ByteArray>> = _commandQueue.asStateFlow()
+
     private var scanCallback: ScanCallback? = null
 
     init {
@@ -191,47 +195,82 @@ class ApitorBleManager(private val context: Context) : BleManager(context) {
     fun closeConnection() {
         stopScan()
         if (isConnected) {
-            sendCommand(ApitorProtocol.buildStopAllCommand())
+            emergencyStop()
             disconnect().enqueue()
         }
         _connectionStatus.value = RobotConnectionStatus.IDLE
     }
 
     fun sendCommand(data: ByteArray) {
-        val char = writeCharacteristic ?: run {
-            Log.e("ApitorBleManager", "Error: Write characteristic not available")
-            return
+        synchronized(commandLock) {
+            _commandQueue.value = _commandQueue.value + data
+            val char = writeCharacteristic ?: run {
+                Log.e("ApitorBleManager", "Error: Write characteristic not available")
+                return
+            }
+            val hex = data.joinToString(" ") { String.format("%02X", it) }
+            Log.d("ApitorBleManager", "Sending Command: $hex")
+            writeCharacteristic(char, data, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+                .enqueue()
         }
-        val hex = data.joinToString(" ") { String.format("%02X", it) }
-        Log.d("ApitorBleManager", "Sending Command: $hex")
-        writeCharacteristic(char, data, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
-            .enqueue()
+    }
+
+    fun driveForward(speed: Int = 12) {
+        sendCommand(ApitorProtocol.buildDriveForwardCommand(speed))
+    }
+
+    fun driveBackward(speed: Int = 12) {
+        sendCommand(ApitorProtocol.buildDriveBackwardCommand(speed))
+    }
+
+    fun turnLeft(speed: Int = 12, innerSpeed: Int = 0) {
+        sendCommand(ApitorProtocol.buildTurnLeftCommand(speed, innerSpeed))
+    }
+
+    fun turnRight(speed: Int = 12, innerSpeed: Int = 0) {
+        sendCommand(ApitorProtocol.buildTurnRightCommand(speed, innerSpeed))
+    }
+
+    fun rotatePulse(speed: Int = 12, clockwise: Boolean = true, durationMs: Long = 500L) {
+        sendCommand(ApitorProtocol.buildRotateInPlaceCommand(speed, clockwise))
+    }
+
+    fun driveSteering(steeringMode: String, speed: Int = 12) {
+        sendCommand(ApitorProtocol.buildSteeringCommand(steeringMode, speed))
+    }
+
+    fun driveSteering(mode: ApitorProtocol.SteeringMode, speed: Int = 12) {
+        sendCommand(ApitorProtocol.buildSteeringCommand(mode, speed))
+    }
+
+    fun emergencyStop() {
+        synchronized(commandLock) {
+            sendCommand(ApitorProtocol.buildStopAllCommand())
+            sendCommand(ApitorProtocol.buildLedCommand(color = ApitorProtocol.LedColor.OFF))
+        }
+    }
+
+    fun clearCommandQueue() {
+        synchronized(commandLock) {
+            _commandQueue.value = emptyList()
+        }
+    }
+
+    fun updateConnectionStatusForTesting(status: RobotConnectionStatus) {
+        _connectionStatus.value = status
     }
 
     fun moveForwardAndLightRed() {
         sendCommand(ApitorProtocol.buildLedCommand(color = ApitorProtocol.LedColor.RED))
-        sendCommand(
-            ApitorProtocol.buildMotorCommand(
-                motor = ApitorProtocol.MotorPort.ALL,
-                direction = ApitorProtocol.Direction.FORWARD,
-                speed = 12
-            )
-        )
+        driveForward(speed = 12)
     }
 
     fun moveBackwardAndLightGreen() {
         sendCommand(ApitorProtocol.buildLedCommand(color = ApitorProtocol.LedColor.GREEN))
-        sendCommand(
-            ApitorProtocol.buildMotorCommand(
-                motor = ApitorProtocol.MotorPort.ALL,
-                direction = ApitorProtocol.Direction.BACKWARD,
-                speed = 12
-            )
-        )
+        driveBackward(speed = 12)
     }
 
     fun stopMovementAndLights() {
-        sendCommand(ApitorProtocol.buildStopAllCommand())
-        sendCommand(ApitorProtocol.buildLedCommand(color = ApitorProtocol.LedColor.OFF))
+        emergencyStop()
     }
 }
