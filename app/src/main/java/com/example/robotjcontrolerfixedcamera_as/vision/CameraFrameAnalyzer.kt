@@ -1,0 +1,194 @@
+package com.example.robotjcontrolerfixedcamera_as.vision
+
+import android.graphics.Rect
+import android.os.SystemClock
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * CameraX ImageAnalysis.Analyzer extracting plane-0 YUV_420_888 luminance bytes without
+ * intermediate Bitmap allocation, dispatching ArUco detection onto Dispatchers.Default,
+ * smoothing pose via [PoseSmoother], tracking rolling FPS, and guaranteeing deterministic
+ * imageProxy.close() inside try-finally blocks per Constitution Principle I.
+ */
+class CameraFrameAnalyzer(
+    private val markerDetector: MarkerDetector = OpenCvArUcoDetector(),
+    private val poseSmoother: PoseSmoother = PoseSmoother(),
+    private val visionScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val onFrameProcessed: (marker: DetectedMarker?, fps: Double, frameWidthPx: Int, frameHeightPx: Int) -> Unit = { _, _, _, _ -> }
+) : ImageAnalysis.Analyzer {
+
+    private val _detectedMarker = MutableStateFlow<DetectedMarker?>(null)
+    val detectedMarker: StateFlow<DetectedMarker?> = _detectedMarker.asStateFlow()
+
+    private val _visionFps = MutableStateFlow(0.0)
+    val visionFps: StateFlow<Double> = _visionFps.asStateFlow()
+
+    private val isProcessing = AtomicBoolean(false)
+    private var reusableLumaBuffer = ByteArray(0)
+
+    private var frameCountWindow = 0
+    private var windowStartMs = 0L
+    private var currentFps = 0.0
+
+    @Volatile
+    var activeRoiPx: Rect? = null
+
+    @Volatile
+    var minFrameIntervalMs: Long = 0L
+
+    private var lastAnalyzedTimestampMs: Long = 0L
+
+    override fun analyze(imageProxy: ImageProxy) {
+        val nowMs = SystemClock.elapsedRealtime()
+        val rawWidth: Int
+        val rawHeight: Int
+        val rotationDegrees: Int
+        val frameBytes: ByteArray?
+
+        try {
+            if (minFrameIntervalMs > 0L && (nowMs - lastAnalyzedTimestampMs) < minFrameIntervalMs) {
+                return
+            }
+            if (!isProcessing.compareAndSet(false, true)) {
+                return
+            }
+
+            rawWidth = imageProxy.width
+            rawHeight = imageProxy.height
+            rotationDegrees = imageProxy.imageInfo.rotationDegrees
+            frameBytes = extractYPlaneLuminance(imageProxy, rawWidth, rawHeight)
+            if (frameBytes == null) {
+                isProcessing.set(false)
+                return
+            }
+            lastAnalyzedTimestampMs = nowMs
+        } finally {
+            // Unconditional deterministic release of ImageProxy per Constitution Principle I
+            imageProxy.close()
+        }
+
+        val bufferCopy = frameBytes.copyOf(rawWidth * rawHeight)
+        val roiSnapshot = activeRoiPx
+
+        visionScope.launch {
+            try {
+                val rawMarker = markerDetector.detectMarker(
+                    lumaBytes = bufferCopy,
+                    width = rawWidth,
+                    height = rawHeight,
+                    timestampMs = nowMs,
+                    roiPx = roiSnapshot
+                )
+
+                val normalizedRot = ((rotationDegrees % 360) + 360) % 360
+                val uprightWidth = if (normalizedRot == 90 || normalizedRot == 270) rawHeight else rawWidth
+                val uprightHeight = if (normalizedRot == 90 || normalizedRot == 270) rawWidth else rawHeight
+
+                val smoothedMarker = if (rawMarker != null) {
+                    val uprightMarker = if (normalizedRot != 0) {
+                        val uprightCorners = rawMarker.cornersPx.map { corner ->
+                            ArUcoPoseExtractor.rotatePointToUpright(
+                                pointPx = corner,
+                                rawWidth = rawWidth,
+                                rawHeight = rawHeight,
+                                rotationDegrees = normalizedRot
+                            )
+                        }
+                        ArUcoPoseExtractor.extractDetectedMarker(
+                            id = rawMarker.id,
+                            cornersPx = uprightCorners,
+                            timestampMs = rawMarker.timestampMs,
+                            detectionLatencyMs = rawMarker.detectionLatencyMs,
+                            frameWidthPx = uprightWidth,
+                            frameHeightPx = uprightHeight
+                        )
+                    } else {
+                        rawMarker.copy(
+                            frameWidthPx = uprightWidth,
+                            frameHeightPx = uprightHeight
+                        )
+                    }
+                    poseSmoother.smoothMarker(uprightMarker)
+                } else {
+                    null
+                }
+
+                val fps = updateRollingFps(SystemClock.elapsedRealtime())
+                _detectedMarker.value = smoothedMarker
+                _visionFps.value = fps
+                onFrameProcessed(smoothedMarker, fps, uprightWidth, uprightHeight)
+            } finally {
+                isProcessing.set(false)
+            }
+        }
+    }
+
+    /**
+     * Extracts 8-bit grayscale Y-plane bytes directly from YUV_420_888 plane[0] without
+     * intermediate Bitmap allocation (FR-CAM-03).
+     */
+    private fun extractYPlaneLuminance(
+        imageProxy: ImageProxy,
+        width: Int,
+        height: Int
+    ): ByteArray? {
+        val planes = imageProxy.planes
+        if (planes.isEmpty()) return null
+        val yPlane = planes[0]
+        val yBuffer = yPlane.buffer
+        val rowStride = yPlane.rowStride
+        val pixelStride = yPlane.pixelStride
+        val requiredSize = width * height
+
+        if (reusableLumaBuffer.size < requiredSize) {
+            reusableLumaBuffer = ByteArray(requiredSize)
+        }
+
+        yBuffer.rewind()
+        if (rowStride == width && pixelStride == 1) {
+            yBuffer.get(reusableLumaBuffer, 0, requiredSize)
+        } else {
+            var destOffset = 0
+            for (row in 0 until height) {
+                val rowStart = row * rowStride
+                if (pixelStride == 1) {
+                    yBuffer.position(rowStart)
+                    yBuffer.get(reusableLumaBuffer, destOffset, width)
+                    destOffset += width
+                } else {
+                    for (col in 0 until width) {
+                        reusableLumaBuffer[destOffset++] = yBuffer.get(rowStart + col * pixelStride)
+                    }
+                }
+            }
+        }
+        return reusableLumaBuffer
+    }
+
+    @Synchronized
+    private fun updateRollingFps(nowMs: Long): Double {
+        if (windowStartMs == 0L) {
+            windowStartMs = nowMs
+            frameCountWindow = 1
+            return currentFps
+        }
+        frameCountWindow++
+        val elapsedMs = nowMs - windowStartMs
+        if (elapsedMs >= 500L) {
+            currentFps = (frameCountWindow * 1000.0) / elapsedMs.toDouble()
+            frameCountWindow = 0
+            windowStartMs = nowMs
+        }
+        return currentFps
+    }
+}
