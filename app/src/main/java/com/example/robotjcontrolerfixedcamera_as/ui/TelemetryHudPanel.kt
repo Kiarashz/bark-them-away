@@ -3,6 +3,7 @@ package com.example.robotjcontrolerfixedcamera_as.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +34,8 @@ import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
 import kotlin.math.roundToInt
 
 /**
- * Telemetry HUD panel and action controls including BLE status, motor L/R PWM outputs,
+ * Telemetry HUD panel and action controls including BLE status, on-demand Floor Calibration
+ * toolbar controls (FR-HOM-02 / FR-014), ground pose telemetry, motor L/R PWM outputs,
  * manual drive diagnostic sliders, persistent red EMERGENCY STOP button, and E-Stop modal.
  */
 @Composable
@@ -57,7 +59,7 @@ fun TelemetryHudPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // Persistent high-visibility EMERGENCY STOP button (FR-UI-06 / Principle IV)
             Button(
@@ -68,7 +70,7 @@ fun TelemetryHudPanel(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(42.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFD32F2F),
                     contentColor = Color.White
@@ -77,81 +79,123 @@ fun TelemetryHudPanel(
             ) {
                 Text(
                     text = "EMERGENCY STOP (E-STOP)",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            // State & BLE Status Row
+            // State, BLE Status & Floor Calibration Controls Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "State: ${telemetry.systemState.name}",
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodySmall
                     )
                     Text(
                         text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
                         color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
 
-                if (telemetry.systemState == SystemState.DISCONNECTED) {
-                    Button(
-                        onClick = { onIntent(ControllerIntent.ConnectBleClicked) }
-                    ) {
-                        Text("Connect BLE")
-                    }
-                } else if (telemetry.systemState == SystemState.CONNECTING) {
-                    OutlinedButton(
-                        onClick = { onIntent(ControllerIntent.DisconnectBleClicked) }
-                    ) {
-                        Text("Cancel...", color = Color.White)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = {
-                            manualLeftPwm = 0f
-                            manualRightPwm = 0f
-                            onIntent(ControllerIntent.DisconnectBleClicked)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (telemetry.isRecalibrating) {
+                        Button(
+                            onClick = { onIntent(ControllerIntent.ConfirmCalibrationClicked()) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00897B)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Confirm Quad", fontSize = 11.sp)
                         }
-                    ) {
-                        Text("Disconnect", color = Color.White)
+                        OutlinedButton(
+                            onClick = { onIntent(ControllerIntent.ResetCalibrationClicked) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Reset", color = Color.White, fontSize = 11.sp)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onIntent(ControllerIntent.ToggleRecalibrateClicked) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Recalibrate Floor", color = Color(0xFF80DEEA), fontSize = 11.sp)
+                        }
+                    }
+
+                    if (telemetry.systemState == SystemState.DISCONNECTED) {
+                        Button(
+                            onClick = { onIntent(ControllerIntent.ConnectBleClicked) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Connect BLE", fontSize = 11.sp)
+                        }
+                    } else if (telemetry.systemState == SystemState.CONNECTING) {
+                        OutlinedButton(
+                            onClick = { onIntent(ControllerIntent.DisconnectBleClicked) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Cancel...", color = Color.White, fontSize = 11.sp)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                manualLeftPwm = 0f
+                                manualRightPwm = 0f
+                                onIntent(ControllerIntent.DisconnectBleClicked)
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Disconnect", color = Color.White, fontSize = 11.sp)
+                        }
                     }
                 }
             }
 
-            // Telemetry Indicators Row
+            // Ground Pose & Telemetry Indicators Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 val pose = telemetry.robotPose
                 val posText = if (pose != null) {
-                    "Pos: (%.2fm, %.2fm)".format(pose.positionMeters.x, pose.positionMeters.y)
+                    val headingDeg = Math.toDegrees(pose.headingRadFloor)
+                    "Pos:(%.2f,%.2fm) θ:%.0f°".format(
+                        pose.positionMeters.x,
+                        pose.positionMeters.y,
+                        headingDeg
+                    )
                 } else {
-                    "Pos: (--, --)"
+                    "Pos:(--,--) θ:--°"
                 }
-                Text(text = posText, color = Color.LightGray, fontSize = 12.sp)
+                Text(text = posText, color = Color.LightGray, fontSize = 11.sp)
                 Text(
-                    text = "PWM L/R: ${telemetry.lastMotorCommand.leftPwm} / ${telemetry.lastMotorCommand.rightPwm}",
+                    text = "PWM L/R: ${telemetry.lastMotorCommand.leftPwm}/${telemetry.lastMotorCommand.rightPwm}",
                     color = Color(0xFF64B5F6),
                     fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp
+                    fontSize = 11.sp
                 )
                 Text(
-                    text = "FPS: %.1f | %d ms".format(telemetry.visionFps, telemetry.endToEndLatencyMs),
+                    text = "FPS:%.1f | %dms".format(telemetry.visionFps, telemetry.endToEndLatencyMs),
                     color = Color.LightGray,
-                    fontSize = 12.sp
+                    fontSize = 11.sp
                 )
             }
 
@@ -160,7 +204,7 @@ fun TelemetryHudPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF1A1A1A), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -170,7 +214,7 @@ fun TelemetryHudPanel(
                     Text(
                         text = "Manual Drive (L: ${manualLeftPwm.roundToInt()}%, R: ${manualRightPwm.roundToInt()}%)",
                         color = Color.White,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
                     OutlinedButton(
@@ -180,7 +224,8 @@ fun TelemetryHudPanel(
                             onIntent(ControllerIntent.ManualDriveChanged(0, 0))
                         },
                         enabled = canManualDrive,
-                        modifier = Modifier.height(28.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(24.dp)
                     ) {
                         Text("Zero Motors", color = Color.White, fontSize = 10.sp)
                     }
@@ -206,7 +251,7 @@ fun TelemetryHudPanel(
                         enabled = canManualDrive,
                         modifier = Modifier
                             .weight(1f)
-                            .height(32.dp)
+                            .height(28.dp)
                     )
 
                     Slider(
@@ -224,7 +269,7 @@ fun TelemetryHudPanel(
                         enabled = canManualDrive,
                         modifier = Modifier
                             .weight(1f)
-                            .height(32.dp)
+                            .height(28.dp)
                     )
                 }
             }
@@ -234,7 +279,7 @@ fun TelemetryHudPanel(
                 Text(
                     text = message,
                     color = Color(0xFFFFB74D),
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
             }

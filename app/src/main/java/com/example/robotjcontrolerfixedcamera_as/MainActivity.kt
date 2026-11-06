@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.example.robotjcontrolerfixedcamera_as.ble.AndroidBleGattDriver
+import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
+import com.example.robotjcontrolerfixedcamera_as.homography.SharedPreferencesCalibrationStorage
 import com.example.robotjcontrolerfixedcamera_as.ui.ControllerScreen
 import com.example.robotjcontrolerfixedcamera_as.ui.ControllerViewModel
 
@@ -43,7 +45,13 @@ class MainActivity : ComponentActivity() {
         requestRequiredPermissions()
 
         bleDriver = AndroidBleGattDriver(applicationContext)
-        controllerViewModel = ControllerViewModel(bleDriver = bleDriver)
+        val calibrationRepository = CalibrationRepository(
+            storage = SharedPreferencesCalibrationStorage(applicationContext)
+        )
+        controllerViewModel = ControllerViewModel(
+            bleDriver = bleDriver,
+            calibrationRepository = calibrationRepository
+        )
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {

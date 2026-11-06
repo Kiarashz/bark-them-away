@@ -2,50 +2,145 @@ package com.example.robotjcontrolerfixedcamera_as.ui
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
+import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
+import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-03).
- * Displays the detected ArUco marker bounding box, corner indices, tag ID label,
- * centroid indicator, and forward heading vector arrow.
+ * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-02, FR-UI-03).
+ * Displays:
+ * 1. The 4-point floor homography calibration quadrilateral and draggable corner handles (P0..P3).
+ * 2. The detected ArUco marker bounding box, corner indices, tag ID + metric floor coordinates label,
+ *    centroid indicator, and forward heading vector arrow.
  */
 @Composable
 fun CameraOverlayCanvas(
     detectedMarker: DetectedMarker?,
     frameWidthPx: Int,
     frameHeightPx: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    robotPose: RobotPose? = null,
+    calibrationCornersPx: List<Point2D> = emptyList(),
+    isRecalibrating: Boolean = false,
+    floorWidthMeters: Double = 2.0,
+    floorHeightMeters: Double = 1.5,
+    onUpdateCalibrationHandle: ((index: Int, newPointPx: Point2D) -> Unit)? = null
 ) {
+    val currentCorners by rememberUpdatedState(calibrationCornersPx)
+    val currentOnUpdateHandle by rememberUpdatedState(onUpdateCalibrationHandle)
+    val currentFrameW by rememberUpdatedState(frameWidthPx.coerceAtLeast(1))
+    val currentFrameH by rememberUpdatedState(frameHeightPx.coerceAtLeast(1))
+
+    var activeDragIndex by remember { mutableIntStateOf(-1) }
+
     val labelPaint = remember {
         Paint().apply {
             color = android.graphics.Color.WHITE
-            textSize = 36f
+            textSize = 32f
             isAntiAlias = true
             isFakeBoldText = true
             setShadowLayer(6f, 0f, 2f, android.graphics.Color.BLACK)
         }
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val marker = detectedMarker ?: return@Canvas
-        val srcW = (if (marker.frameWidthPx > 0) marker.frameWidthPx else frameWidthPx).coerceAtLeast(1)
-        val srcH = (if (marker.frameHeightPx > 0) marker.frameHeightPx else frameHeightPx).coerceAtLeast(1)
+    val cornerLabelPaint = remember {
+        Paint().apply {
+            color = android.graphics.Color.WHITE
+            textSize = 26f
+            isAntiAlias = true
+            isFakeBoldText = true
+            setShadowLayer(5f, 0f, 2f, android.graphics.Color.BLACK)
+        }
+    }
+
+    val gestureModifier = if (isRecalibrating && onUpdateCalibrationHandle != null) {
+        Modifier.pointerInput(isRecalibrating) {
+            detectDragGestures(
+                onDragStart = { startOffset ->
+                    val corners = currentCorners
+                    if (corners.size == 4 && size.width > 0 && size.height > 0) {
+                        val srcW = currentFrameW.toFloat()
+                        val srcH = currentFrameH.toFloat()
+                        val scale = min(size.width / srcW, size.height / srcH)
+                        val offsetX = (size.width - srcW * scale) / 2f
+                        val offsetY = (size.height - srcH * scale) / 2f
+
+                        var bestIdx = -1
+                        var bestDist = Float.MAX_VALUE
+                        for (i in 0 until 4) {
+                            val sx = offsetX + corners[i].x.toFloat() * scale
+                            val sy = offsetY + corners[i].y.toFloat() * scale
+                            val dist = hypot(startOffset.x - sx, startOffset.y - sy)
+                            if (dist < bestDist) {
+                                bestDist = dist
+                                bestIdx = i
+                            }
+                        }
+                        // Allow grabbing closest handle within 160px touch radius
+                        activeDragIndex = if (bestDist <= 160f) bestIdx else -1
+                    } else {
+                        activeDragIndex = -1
+                    }
+                },
+                onDragEnd = { activeDragIndex = -1 },
+                onDragCancel = { activeDragIndex = -1 },
+                onDrag = { change, _ ->
+                    val idx = activeDragIndex
+                    val callback = currentOnUpdateHandle
+                    if (idx in 0..3 && callback != null && size.width > 0 && size.height > 0) {
+                        change.consume()
+                        val srcW = currentFrameW.toFloat()
+                        val srcH = currentFrameH.toFloat()
+                        val scale = min(size.width / srcW, size.height / srcH)
+                        val offsetX = (size.width - srcW * scale) / 2f
+                        val offsetY = (size.height - srcH * scale) / 2f
+
+                        val imgX = ((change.position.x - offsetX) / scale).coerceIn(0f, srcW)
+                        val imgY = ((change.position.y - offsetY) / scale).coerceIn(0f, srcH)
+                        callback(idx, Point2D(imgX.toDouble(), imgY.toDouble()))
+                    }
+                }
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .then(gestureModifier)
+    ) {
+        val marker = detectedMarker
+        val srcW = (if (marker != null && marker.frameWidthPx > 0) marker.frameWidthPx else frameWidthPx)
+            .coerceAtLeast(1)
+        val srcH = (if (marker != null && marker.frameHeightPx > 0) marker.frameHeightPx else frameHeightPx)
+            .coerceAtLeast(1)
 
         // Match PreviewView.ScaleType.FIT_CENTER coordinate mapping
         val scale = min(size.width / srcW.toFloat(), size.height / srcH.toFloat())
@@ -57,70 +152,208 @@ fun CameraOverlayCanvas(
             y = offsetY + pt.y.toFloat() * scale
         )
 
-        val mappedCorners = marker.cornersPx.map(::mapPoint)
-        if (mappedCorners.size == 4) {
-            val boxPath = Path().apply {
-                moveTo(mappedCorners[0].x, mappedCorners[0].y)
-                lineTo(mappedCorners[1].x, mappedCorners[1].y)
-                lineTo(mappedCorners[2].x, mappedCorners[2].y)
-                lineTo(mappedCorners[3].x, mappedCorners[3].y)
+        // 1. Draw Floor Homography Calibration Quad & Corner Handles (FR-UI-02)
+        if (calibrationCornersPx.size == 4) {
+            val quadOffsets = calibrationCornersPx.map(::mapPoint)
+            val isConvex = HomographyMath.isStrictlyConvexQuad(calibrationCornersPx)
+
+            val quadPath = Path().apply {
+                moveTo(quadOffsets[0].x, quadOffsets[0].y)
+                lineTo(quadOffsets[1].x, quadOffsets[1].y)
+                lineTo(quadOffsets[2].x, quadOffsets[2].y)
+                lineTo(quadOffsets[3].x, quadOffsets[3].y)
                 close()
             }
 
-            // Bounding box outline
+            if (isRecalibrating) {
+                // Highlight floor zone fill during interactive calibration
+                drawPath(
+                    path = quadPath,
+                    color = if (isConvex) Color(0x2200E5FF) else Color(0x33FF5252),
+                    style = Fill
+                )
+                // Draw perspective interior grid lines (2x2 subdivisions)
+                drawPerspectiveGrid(quadOffsets, Color(0x5500E5FF))
+            }
+
+            val quadStrokeColor = when {
+                !isConvex -> Color(0xFFFF5252)
+                isRecalibrating -> Color(0xFF00E5FF)
+                else -> Color(0x9900B8D4)
+            }
+
             drawPath(
-                path = boxPath,
-                color = Color(0xFF00E676),
-                style = Stroke(width = 6f)
+                path = quadPath,
+                color = quadStrokeColor,
+                style = Stroke(
+                    width = if (isRecalibrating) 5f else 3f,
+                    pathEffect = if (isRecalibrating) {
+                        PathEffect.dashPathEffect(floatArrayOf(18f, 10f), 0f)
+                    } else {
+                        null
+                    }
+                )
             )
 
-            // Highlight top edge (c0 -> c1) to indicate marker orientation edge
-            drawLine(
-                color = Color(0xFF00E5FF),
-                start = mappedCorners[0],
-                end = mappedCorners[1],
-                strokeWidth = 8f,
-                cap = StrokeCap.Round
+            val cornerLabels = listOf(
+                "P0 (0,0)",
+                "P1 (%.1fm,0)".format(floorWidthMeters),
+                "P2 (%.1fm,%.1fm)".format(floorWidthMeters, floorHeightMeters),
+                "P3 (0,%.1fm)".format(floorHeightMeters)
             )
 
-            // Corner dots (c0 in cyan, others in green)
-            mappedCorners.forEachIndexed { idx, cornerOffset ->
-                drawCircle(
-                    color = if (idx == 0) Color(0xFF00E5FF) else Color(0xFF00E676),
-                    radius = if (idx == 0) 10f else 7f,
-                    center = cornerOffset
+            quadOffsets.forEachIndexed { idx, cornerOffset ->
+                if (isRecalibrating) {
+                    val isDraggingThis = idx == activeDragIndex
+                    val handleColor = if (!isConvex) {
+                        Color(0xFFFF5252)
+                    } else if (isDraggingThis) {
+                        Color(0xFFFFEA00)
+                    } else {
+                        Color(0xFF00E5FF)
+                    }
+                    // Outer touch target ring
+                    drawCircle(
+                        color = handleColor.copy(alpha = 0.35f),
+                        radius = if (isDraggingThis) 36f else 28f,
+                        center = cornerOffset
+                    )
+                    drawCircle(
+                        color = handleColor,
+                        radius = if (isDraggingThis) 28f else 22f,
+                        center = cornerOffset,
+                        style = Stroke(width = 4f)
+                    )
+                    // Inner center point
+                    drawCircle(
+                        color = Color.White,
+                        radius = 8f,
+                        center = cornerOffset
+                    )
+                } else {
+                    drawCircle(
+                        color = Color(0xCC00E5FF),
+                        radius = 7f,
+                        center = cornerOffset
+                    )
+                }
+
+                val labelDx = if (idx == 0 || idx == 3) 14f else -155f
+                val labelDy = if (idx == 0 || idx == 1) -14f else 32f
+                drawContext.canvas.nativeCanvas.drawText(
+                    cornerLabels[idx],
+                    (cornerOffset.x + labelDx).coerceIn(8f, (size.width - 170f).coerceAtLeast(8f)),
+                    (cornerOffset.y + labelDy).coerceIn(28f, (size.height - 12f).coerceAtLeast(28f)),
+                    cornerLabelPaint
                 )
             }
         }
 
-        // Centroid dot
-        val centerOffset = mapPoint(marker.centroidPx)
-        drawCircle(
-            color = Color(0xFFFFEA00),
-            radius = 10f,
-            center = centerOffset
-        )
+        // 2. Draw Detected ArUco Marker Bounding Box, Centroid & Heading Vector (FR-UI-03)
+        if (marker != null) {
+            val mappedCorners = marker.cornersPx.map(::mapPoint)
+            if (mappedCorners.size == 4) {
+                val boxPath = Path().apply {
+                    moveTo(mappedCorners[0].x, mappedCorners[0].y)
+                    lineTo(mappedCorners[1].x, mappedCorners[1].y)
+                    lineTo(mappedCorners[2].x, mappedCorners[2].y)
+                    lineTo(mappedCorners[3].x, mappedCorners[3].y)
+                    close()
+                }
 
-        // Forward heading vector arrow (FR-UI-03)
-        drawHeadingArrow(
-            start = centerOffset,
-            angleRad = marker.headingRadPx,
-            lengthPx = 95f,
-            color = Color(0xFFFF5252)
-        )
+                drawPath(
+                    path = boxPath,
+                    color = Color(0xFF00E676),
+                    style = Stroke(width = 6f)
+                )
 
-        // Tag ID & heading text label
-        val headingDeg = Math.toDegrees(marker.headingRadPx)
-        val labelText = "ID:${marker.id} (%.0f, %.0f) %.1f°".format(
-            marker.centroidPx.x,
-            marker.centroidPx.y,
-            headingDeg
+                // Highlight top edge (c0 -> c1) to indicate marker orientation edge
+                drawLine(
+                    color = Color(0xFF00E5FF),
+                    start = mappedCorners[0],
+                    end = mappedCorners[1],
+                    strokeWidth = 8f,
+                    cap = StrokeCap.Round
+                )
+
+                mappedCorners.forEachIndexed { idx, cornerOffset ->
+                    drawCircle(
+                        color = if (idx == 0) Color(0xFF00E5FF) else Color(0xFF00E676),
+                        radius = if (idx == 0) 10f else 7f,
+                        center = cornerOffset
+                    )
+                }
+            }
+
+            val centerOffset = mapPoint(marker.centroidPx)
+            drawCircle(
+                color = Color(0xFFFFEA00),
+                radius = 10f,
+                center = centerOffset
+            )
+
+            drawHeadingArrow(
+                start = centerOffset,
+                angleRad = marker.headingRadPx,
+                lengthPx = 95f,
+                color = Color(0xFFFF5252)
+            )
+
+            val labelText = if (robotPose != null) {
+                val floorDeg = Math.toDegrees(robotPose.headingRadFloor)
+                "ID:${marker.id} (%.2fm, %.2fm) %.0f°".format(
+                    robotPose.positionMeters.x,
+                    robotPose.positionMeters.y,
+                    floorDeg
+                )
+            } else {
+                val headingDeg = Math.toDegrees(marker.headingRadPx)
+                "ID:${marker.id} (%.0f, %.0f) %.1f°".format(
+                    marker.centroidPx.x,
+                    marker.centroidPx.y,
+                    headingDeg
+                )
+            }
+            drawContext.canvas.nativeCanvas.drawText(
+                labelText,
+                (centerOffset.x + 18f).coerceAtMost((size.width - 320f).coerceAtLeast(8f)),
+                (centerOffset.y - 24f).coerceAtLeast(48f),
+                labelPaint
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawPerspectiveGrid(
+    quad: List<Offset>,
+    color: Color
+) {
+    if (quad.size != 4) return
+    val p0 = quad[0]
+    val p1 = quad[1]
+    val p2 = quad[2]
+    val p3 = quad[3]
+
+    fun lerp(a: Offset, b: Offset, t: Float): Offset = Offset(
+        x = a.x + (b.x - a.x) * t,
+        y = a.y + (b.y - a.y) * t
+    )
+
+    for (step in 1..2) {
+        val t = step / 3f
+        // Top to bottom interpolated line
+        drawLine(
+            color = color,
+            start = lerp(p0, p1, t),
+            end = lerp(p3, p2, t),
+            strokeWidth = 2f
         )
-        drawContext.canvas.nativeCanvas.drawText(
-            labelText,
-            centerOffset.x + 18f,
-            (centerOffset.y - 24f).coerceAtLeast(48f),
-            labelPaint
+        // Left to right interpolated line
+        drawLine(
+            color = color,
+            start = lerp(p0, p3, t),
+            end = lerp(p1, p2, t),
+            strokeWidth = 2f
         )
     }
 }

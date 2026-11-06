@@ -43,7 +43,7 @@ import kotlin.math.abs
 /**
  * Main screen hosting the live overhead CameraX PreviewView (4:3 sensor aspect ratio with
  * ultra-wide 0.5x zoom above the HUD panel so the entire room and floor under the camera are visible),
- * ArUco pose CameraOverlayCanvas, and TelemetryHudPanel.
+ * interactive 4-point floor homography & ArUco pose CameraOverlayCanvas, and TelemetryHudPanel.
  */
 @Composable
 fun ControllerScreen(
@@ -54,6 +54,8 @@ fun ControllerScreen(
     val telemetry by viewModel.telemetry.collectAsState()
     val detectedMarker by viewModel.detectedMarker.collectAsState()
     val frameSize by viewModel.analyzedFrameSize.collectAsState()
+    val calibration by viewModel.calibration.collectAsState()
+    val editingCornersPx by viewModel.editingCornersPx.collectAsState()
     var activeZoomRatio by remember { mutableFloatStateOf(DEFAULT_ULTRA_WIDE_ZOOM_RATIO) }
 
     val context = LocalContext.current
@@ -188,6 +190,18 @@ fun ControllerScreen(
                         detectedMarker = detectedMarker,
                         frameWidthPx = frameSize.first,
                         frameHeightPx = frameSize.second,
+                        robotPose = telemetry.robotPose,
+                        calibrationCornersPx = if (telemetry.isRecalibrating) {
+                            editingCornersPx
+                        } else {
+                            calibration.imageCornersPx
+                        },
+                        isRecalibrating = telemetry.isRecalibrating,
+                        floorWidthMeters = calibration.floorWidthMeters,
+                        floorHeightMeters = calibration.floorHeightMeters,
+                        onUpdateCalibrationHandle = { idx, newPt ->
+                            viewModel.onIntent(ControllerIntent.UpdateCalibrationHandle(idx, newPt))
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -211,9 +225,16 @@ fun ControllerScreen(
                         .background(Color(0xAA121212), RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
-                    val tagStatus = detectedMarker?.let { m ->
-                        "Tag #${m.id} | %.0f°".format(Math.toDegrees(m.headingRadPx))
-                    } ?: "Searching for ArUco Tag..."
+                    val pose = telemetry.robotPose
+                    val tagStatus = if (pose != null) {
+                        "Tag #${pose.markerId} | (%.2fm, %.2fm) %.0f°".format(
+                            pose.positionMeters.x,
+                            pose.positionMeters.y,
+                            Math.toDegrees(pose.headingRadFloor)
+                        )
+                    } else {
+                        "Searching for ArUco Tag..."
+                    }
                     Text(
                         text = "Zoom %.1fx • %s".format(activeZoomRatio, tagStatus),
                         color = Color.White,
