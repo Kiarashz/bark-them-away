@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
@@ -13,7 +14,9 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import android.os.ParcelUuid
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
+import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +31,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android BLE GATT implementation of [BleTransportDriver] running on a dedicated single-thread
- * I/O context per Constitution Principle II.
+ * I/O context per Constitution Principle II. Handles Apitor Robot J authorization handshake
+ * and service discovery.
  */
 @SuppressLint("MissingPermission")
 class AndroidBleGattDriver(
@@ -95,7 +99,10 @@ class AndroidBleGattDriver(
             override fun onScanResult(callbackType: Int, result: ScanResult?) {
                 val device = result?.device ?: return
                 val name = result.scanRecord?.deviceName ?: device.name.orEmpty()
-                if (matchesTargetRobot(name)) {
+                val uuids = result.scanRecord?.serviceUuids?.map { it.uuid }
+                val matchesUuid = uuids?.contains(UUID_SERVICE) == true
+
+                if (matchesTargetRobot(name) || matchesUuid) {
                     stopBleScan(this)
                     connectToDevice(device)
                 }
@@ -116,6 +123,7 @@ class AndroidBleGattDriver(
             val settings = ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build()
+
             scanner.startScan(null, settings, scanCallback)
 
             val connected = withTimeoutOrNull(timeoutMs) {
@@ -239,17 +247,41 @@ class AndroidBleGattDriver(
                 connectDeferred?.complete(false)
                 return
             }
-            val writableChar = findWritableMotorCharacteristic(gatt)
-            if (writableChar != null) {
-                motorCharacteristic = writableChar
-                rateLimitedQueue.start()
-                _connectionState.value = BleConnectionStatus(
-                    isConnected = true,
-                    isConnecting = false,
-                    deviceName = gatt.device?.name ?: "Apitor Robot J",
-                    deviceAddress = gatt.device?.address
-                )
-                connectDeferred?.complete(true)
+
+            val apitorService = gatt.getService(UUID_SERVICE)
+            val writeChar = apitorService?.getCharacteristic(UUID_WRITE)
+                ?: findWritableMotorCharacteristic(gatt)
+
+            if (writeChar != null) {
+                motorCharacteristic = writeChar
+
+                val notifyChar = apitorService?.getCharacteristic(UUID_NOTIFY)
+                if (notifyChar != null) {
+                    try {
+                        gatt.setCharacteristicNotification(notifyChar, true)
+                        val descriptor = notifyChar.getDescriptor(UUID_CCCD)
+                        if (descriptor != null) {
+                            @Suppress("DEPRECATION")
+                            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                            @Suppress("DEPRECATION")
+                            gatt.writeDescriptor(descriptor)
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                bleScope.launch {
+                    writeCharacteristicPayload(AUTH_FRAME_ROBOT_J)
+                    delay(200L)
+
+                    rateLimitedQueue.start()
+                    _connectionState.value = BleConnectionStatus(
+                        isConnected = true,
+                        isConnecting = false,
+                        deviceName = gatt.device?.name ?: "Apitor Robot J",
+                        deviceAddress = gatt.device?.address
+                    )
+                    connectDeferred?.complete(true)
+                }
             } else {
                 closeGattInternal()
                 _connectionState.value = BleConnectionStatus(
@@ -342,7 +374,20 @@ class AndroidBleGattDriver(
     }
 
     companion object {
-        private val TARGET_NAME_PREFIXES = listOf("apitor", "robot j", "robotj")
+        val UUID_SERVICE: UUID = UUID.fromString("0000f0ff-0000-1000-8000-00805f9b34fb")
+        val UUID_WRITE: UUID = UUID.fromString("0000f001-0000-1000-8000-00805f9b34fb")
+        val UUID_NOTIFY: UUID = UUID.fromString("0000f002-0000-1000-8000-00805f9b34fb")
+        val UUID_CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        val AUTH_FRAME_ROBOT_J: ByteArray = byteArrayOf(
+            0x55.toByte(), 0xAA.toByte(), 0x11.toByte(), 0x20.toByte(),
+            'C'.code.toByte(), 'n'.code.toByte(), '5'.code.toByte(), 'A'.code.toByte(),
+            't'.code.toByte(), 'g'.code.toByte(), 'Z'.code.toByte(), 'L'.code.toByte(),
+            'J'.code.toByte(), 'v'.code.toByte(), 'q'.code.toByte(), 'r'.code.toByte(),
+            '8'.code.toByte(), 'c'.code.toByte(), 'D'.code.toByte(), 'z'.code.toByte()
+        )
+
+        private val TARGET_NAME_PREFIXES = listOf("apitor", "apitortj", "robot j", "robotj")
 
         fun matchesTargetRobot(deviceName: String?): Boolean {
             if (deviceName.isNullOrBlank()) return false
