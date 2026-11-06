@@ -60,10 +60,10 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 
 ### 2.1 Camera Stream & Frame Acquisition Pipeline
 * **FR-CAM-01 (API Framework):** Use Android CameraX `ImageAnalysis` with `STRATEGY_KEEP_ONLY_LATEST` backpressure strategy to eliminate frame queue buffering delays.
-* **FR-CAM-02 (Resolution & Format):** Target capture resolution of $1920 \times 1080$ ($1080\text{p}$) or $1280 \times 720$ ($720\text{p}$) in `ImageFormat.YUV_420_888` or `PixelFormat.RGBA_8888`.
+* **FR-CAM-02 (Resolution & Aspect Ratio):** Target 4:3 full-sensor capture resolution ($1280 \times 960$ or $1920 \times 1440$ via `AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY`) in `ImageFormat.YUV_420_888` so neither the top nor the bottom floor region directly underneath the phone is cropped.
 * **FR-CAM-03 (Zero-Copy Transfer):** Direct memory buffer access from Android `ImageProxy` to OpenCV `Mat` via native C++ pointer or direct byte buffer extraction without intermediate file storage or bitmap allocation.
 * **FR-CAM-04 (Frame Rate):** Maintain continuous background frame acquisition at $\ge 30\text{ FPS}$.
-* **FR-CAM-05 (Ultra-Wide 0.5x Zoom Ratio):** Configure CameraX `CameraControl.setZoomRatio(0.5f)` (clamped to the device's minimum supported zoom ratio) upon binding `DEFAULT_BACK_CAMERA` so the overhead camera uses the ultra-wide lens to capture the entire room floor area.
+* **FR-CAM-05 (Ultra-Wide 0.5x Zoom Ratio):** Configure CameraX `CameraControl.setLinearZoom(0f)` and observe `CameraInfo.getZoomState()` to apply `CameraControl.setZoomRatio(0.5f.coerceIn(minZoomRatio, maxZoomRatio))` once the Camera2 session reports hardware zoom bounds, ensuring the logical camera switches to the physical ultra-wide lens (`.5x`) to capture the entire room floor area.
 
 ### 2.2 Floor-Plane Homography & Perspective Correction
 * **FR-HOM-01 (Interactive Calibration):** Provide an interactive setup screen allowing the operator to tap and drag 4 handle points $(p_0, p_1, p_2, p_3)$ on the live camera preview corresponding to the corners of a known rectangular floor area.
@@ -113,7 +113,7 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 * **FR-BLE-06 (Auto-Reconnect & Disconnect Safeguard):** Automatically attempt connection recovery if dropped. Immediately stop navigation and issue alert if GATT disconnects while in `NAVIGATING` state.
 
 ### 2.6 UI/UX Overlay & Telemetry HUD
-* **FR-UI-01 (Live View & Camera Feed):** Real-time camera preview surface hosting graphical overlays.
+* **FR-UI-01 (Live View & Camera Feed):** Dedicated upper camera preview viewport (`Modifier.weight(1f)`) hosting graphical overlays above the `TelemetryHudPanel` so the HUD panel never occludes the bottom of the camera frame where the robot operates under the phone.
 * **FR-UI-02 (Homography Overlay & Calibration Mode):** Quadrilateral bounding box with 4 draggable corner handles representing floor calibration zone. Handles are draggable whenever recalibration mode is toggled ON.
 * **FR-UI-03 (Robot Overlay):** Visual bounding box around detected ArUco tag, tag ID text label, center point indicator, and directional heading arrow.
 * **FR-UI-04 (Path & Waypoint Visualization):** Green marker for Point A, Red marker with circle radius for Point B, and dynamic path vector line connecting Robot -> Point B.

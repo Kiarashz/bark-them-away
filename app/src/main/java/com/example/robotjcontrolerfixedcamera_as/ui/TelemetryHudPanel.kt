@@ -56,8 +56,8 @@ fun TelemetryHudPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Persistent high-visibility EMERGENCY STOP button (FR-UI-06 / Principle IV)
             Button(
@@ -68,7 +68,7 @@ fun TelemetryHudPanel(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .height(44.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFD32F2F),
                     contentColor = Color.White
@@ -77,7 +77,7 @@ fun TelemetryHudPanel(
             ) {
                 Text(
                     text = "EMERGENCY STOP (E-STOP)",
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -93,12 +93,12 @@ fun TelemetryHudPanel(
                         text = "State: ${telemetry.systemState.name}",
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
                         text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
                         color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
 
@@ -132,7 +132,7 @@ fun TelemetryHudPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
-                    .padding(10.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 val pose = telemetry.robotPose
@@ -155,12 +155,12 @@ fun TelemetryHudPanel(
                 )
             }
 
-            // Manual Diagnostic Drive Sliders (Slice 1 Verification)
+            // Manual Diagnostic Drive Sliders (Side-by-Side Compact Layout)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF1A1A1A), RoundedCornerShape(8.dp))
-                    .padding(10.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -168,7 +168,7 @@ fun TelemetryHudPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Manual Diagnostic Drive (L: ${manualLeftPwm.roundToInt()}%, R: ${manualRightPwm.roundToInt()}%)",
+                        text = "Manual Drive (L: ${manualLeftPwm.roundToInt()}%, R: ${manualRightPwm.roundToInt()}%)",
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -179,41 +179,54 @@ fun TelemetryHudPanel(
                             manualRightPwm = 0f
                             onIntent(ControllerIntent.ManualDriveChanged(0, 0))
                         },
-                        enabled = canManualDrive
+                        enabled = canManualDrive,
+                        modifier = Modifier.height(28.dp)
                     ) {
-                        Text("Zero Motors", color = Color.White, fontSize = 11.sp)
+                        Text("Zero Motors", color = Color.White, fontSize = 10.sp)
                     }
                 }
 
-                Slider(
-                    value = manualLeftPwm,
-                    onValueChange = { value ->
-                        manualLeftPwm = value
-                        onIntent(
-                            ControllerIntent.ManualDriveChanged(
-                                leftPwm = manualLeftPwm.roundToInt(),
-                                rightPwm = manualRightPwm.roundToInt()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Slider(
+                        value = manualLeftPwm,
+                        onValueChange = { value ->
+                            manualLeftPwm = value
+                            onIntent(
+                                ControllerIntent.ManualDriveChanged(
+                                    leftPwm = manualLeftPwm.roundToInt(),
+                                    rightPwm = manualRightPwm.roundToInt()
+                                )
                             )
-                        )
-                    },
-                    valueRange = -100f..100f,
-                    enabled = canManualDrive
-                )
+                        },
+                        valueRange = -100f..100f,
+                        enabled = canManualDrive,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                    )
 
-                Slider(
-                    value = manualRightPwm,
-                    onValueChange = { value ->
-                        manualRightPwm = value
-                        onIntent(
-                            ControllerIntent.ManualDriveChanged(
-                                leftPwm = manualLeftPwm.roundToInt(),
-                                rightPwm = manualRightPwm.roundToInt()
+                    Slider(
+                        value = manualRightPwm,
+                        onValueChange = { value ->
+                            manualRightPwm = value
+                            onIntent(
+                                ControllerIntent.ManualDriveChanged(
+                                    leftPwm = manualLeftPwm.roundToInt(),
+                                    rightPwm = manualRightPwm.roundToInt()
+                                )
                             )
-                        )
-                    },
-                    valueRange = -100f..100f,
-                    enabled = canManualDrive
-                )
+                        },
+                        valueRange = -100f..100f,
+                        enabled = canManualDrive,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                    )
+                }
             }
 
             // Optional Alert Banner

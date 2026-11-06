@@ -5,13 +5,16 @@ import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +25,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,10 +38,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer
 import java.util.concurrent.Executors
+import kotlin.math.abs
 
 /**
- * Main screen hosting the live overhead CameraX PreviewView, ArUco pose CameraOverlayCanvas,
- * and TelemetryHudPanel.
+ * Main screen hosting the live overhead CameraX PreviewView (4:3 sensor aspect ratio with
+ * ultra-wide 0.5x zoom above the HUD panel so the entire room and floor under the camera are visible),
+ * ArUco pose CameraOverlayCanvas, and TelemetryHudPanel.
  */
 @Composable
 fun ControllerScreen(
@@ -47,6 +54,7 @@ fun ControllerScreen(
     val telemetry by viewModel.telemetry.collectAsState()
     val detectedMarker by viewModel.detectedMarker.collectAsState()
     val frameSize by viewModel.analyzedFrameSize.collectAsState()
+    var activeZoomRatio by remember { mutableFloatStateOf(DEFAULT_ULTRA_WIDE_ZOOM_RATIO) }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -80,10 +88,13 @@ fun ControllerScreen(
             {
                 try {
                     val cameraProvider = cameraProviderFuture.get()
+                    // Use 4:3 sensor aspect ratio (3:4 in portrait) to match native Pixel Camera Photo FOV
+                    // so the top ceiling and bottom floor directly under the camera are not cropped
                     val resolutionSelector = ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(
                             ResolutionStrategy(
-                                Size(1280, 720),
+                                Size(1280, 960),
                                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                             )
                         )
@@ -113,17 +124,26 @@ fun ControllerScreen(
                         imageAnalysis
                     )
 
-                    // Set ultra-wide 0.5x zoom ratio so the stationary camera captures the entire room
-                    val zoomState = camera.cameraInfo.zoomState.value
-                    val targetZoomRatio = if (zoomState != null) {
-                        DEFAULT_ULTRA_WIDE_ZOOM_RATIO.coerceIn(
-                            zoomState.minZoomRatio,
-                            zoomState.maxZoomRatio
-                        )
-                    } else {
-                        DEFAULT_ULTRA_WIDE_ZOOM_RATIO
+                    // Request widest hardware zoom immediately via linearZoom(0f) AND observe
+                    // zoomState LiveData so that once Camera2 session reports the ultra-wide range
+                    // (e.g., minZoomRatio = 0.556f on Pixel 7 Pro for .5x), it locks onto ultra-wide.
+                    camera.cameraControl.setLinearZoom(0f)
+                    camera.cameraInfo.zoomState.observe(lifecycleOwner) { state ->
+                        if (state != null) {
+                            activeZoomRatio = state.zoomRatio
+                            val targetZoom = DEFAULT_ULTRA_WIDE_ZOOM_RATIO.coerceIn(
+                                state.minZoomRatio,
+                                state.maxZoomRatio
+                            )
+                            if (abs(state.zoomRatio - targetZoom) > 0.02f) {
+                                Log.d(
+                                    "ControllerScreen",
+                                    "Setting ultra-wide zoom ratio to $targetZoom (min=${state.minZoomRatio}, max=${state.maxZoomRatio}, current=${state.zoomRatio})"
+                                )
+                                camera.cameraControl.setZoomRatio(targetZoom)
+                            }
+                        }
                     }
-                    camera.cameraControl.setZoomRatio(targetZoomRatio)
                 } catch (e: Exception) {
                     Log.e("ControllerScreen", "Failed to bind CameraX use cases", e)
                 }
@@ -145,59 +165,67 @@ fun ControllerScreen(
     Scaffold(
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0xFF0A0A0A))
                 .padding(innerPadding)
         ) {
-            if (hasCameraPermission) {
-                AndroidView(
-                    factory = { previewView },
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                CameraOverlayCanvas(
-                    detectedMarker = detectedMarker,
-                    frameWidthPx = frameSize.first,
-                    frameHeightPx = frameSize.second,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Camera permission is required for overhead ArUco tracking.",
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
-
-            // Top Header Badge
+            // Dedicated upper viewport for the 3:4 ultra-wide camera feed so TelemetryHudPanel
+            // never covers the bottom of the camera frame where the robot sits under the phone
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp)
-                    .background(Color(0xAA121212), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                val tagStatus = detectedMarker?.let { m ->
-                    "Tag #${m.id} | %.0f°".format(Math.toDegrees(m.headingRadPx))
-                } ?: "Searching for ArUco Tag..."
-                Text(
-                    text = "RobotJ Vision Controller • $tagStatus",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge
-                )
+                if (hasCameraPermission) {
+                    AndroidView(
+                        factory = { previewView },
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    CameraOverlayCanvas(
+                        detectedMarker = detectedMarker,
+                        frameWidthPx = frameSize.first,
+                        frameHeightPx = frameSize.second,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Camera permission is required for overhead ArUco tracking.",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+
+                // Top Header Badge
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .background(Color(0xAA121212), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    val tagStatus = detectedMarker?.let { m ->
+                        "Tag #${m.id} | %.0f°".format(Math.toDegrees(m.headingRadPx))
+                    } ?: "Searching for ArUco Tag..."
+                    Text(
+                        text = "Zoom %.1fx • %s".format(activeZoomRatio, tagStatus),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
 
             TelemetryHudPanel(
                 telemetry = telemetry,
                 onIntent = viewModel::onIntent,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
