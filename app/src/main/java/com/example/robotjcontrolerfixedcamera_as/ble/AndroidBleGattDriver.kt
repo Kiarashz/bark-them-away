@@ -19,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +85,8 @@ class AndroidBleGattDriver(
         }
 
         userInitiatedDisconnect = false
+        closeGattInternal()
+
         _connectionState.value = BleConnectionStatus(isConnecting = true)
         val deferred = CompletableDeferred<Boolean>()
         connectDeferred = deferred
@@ -119,14 +122,16 @@ class AndroidBleGattDriver(
                 deferred.await()
             } ?: false
 
+            stopBleScan(scanCallback)
             if (!connected) {
-                stopBleScan(scanCallback)
                 closeGattInternal()
-                _connectionState.value = BleConnectionStatus(
-                    isConnected = false,
-                    isConnecting = false,
-                    errorMessage = "Connection timed out after ${timeoutMs / 1000}s"
-                )
+                if (_connectionState.value.errorMessage == null) {
+                    _connectionState.value = BleConnectionStatus(
+                        isConnected = false,
+                        isConnecting = false,
+                        errorMessage = "Connection timed out after ${timeoutMs / 1000}s"
+                    )
+                }
             }
             connected
         } catch (se: SecurityException) {
@@ -158,6 +163,7 @@ class AndroidBleGattDriver(
     }
 
     private fun connectToDevice(device: BluetoothDevice) {
+        closeGattInternal()
         try {
             activeGatt = device.connectGatt(
                 context,
@@ -172,28 +178,51 @@ class AndroidBleGattDriver(
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                closeGattInternal()
+                _connectionState.value = BleConnectionStatus(
+                    isConnected = false,
+                    isConnecting = false,
+                    errorMessage = "GATT connection failed (status $status)"
+                )
+                connectDeferred?.complete(false)
+                return
+            }
+
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    gatt.discoverServices()
+                    bleScope.launch {
+                        delay(150L)
+                        try {
+                            gatt.discoverServices()
+                        } catch (_: Exception) {
+                            connectDeferred?.complete(false)
+                        }
+                    }
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     rateLimitedQueue.stop()
                     motorCharacteristic = null
                     val wasConnected = _connectionState.value.isConnected
+
+                    try {
+                        gatt.close()
+                    } catch (_: Exception) {}
+
+                    if (activeGatt === gatt) {
+                        activeGatt = null
+                    }
+
                     _connectionState.value = BleConnectionStatus(
                         isConnected = false,
                         isConnecting = false,
                         deviceName = gatt.device?.name,
                         deviceAddress = gatt.device?.address,
-                        errorMessage = if (userInitiatedDisconnect) null else "BLE link disconnected"
+                        errorMessage = if (userInitiatedDisconnect) null else "BLE link disconnected (status $status)"
                     )
                     connectDeferred?.complete(false)
                     if (wasConnected && !userInitiatedDisconnect) {
                         onUnexpectedDisconnect()
-                        // Attempt background reconnection scan per FR-BLE-06
-                        bleScope.launch {
-                            startScanAndConnect(timeoutMs = 10_000L)
-                        }
                     }
                 }
             }
@@ -201,6 +230,12 @@ class AndroidBleGattDriver(
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                closeGattInternal()
+                _connectionState.value = BleConnectionStatus(
+                    isConnected = false,
+                    isConnecting = false,
+                    errorMessage = "Service discovery failed (status $status)"
+                )
                 connectDeferred?.complete(false)
                 return
             }
@@ -216,6 +251,7 @@ class AndroidBleGattDriver(
                 )
                 connectDeferred?.complete(true)
             } else {
+                closeGattInternal()
                 _connectionState.value = BleConnectionStatus(
                     isConnected = false,
                     isConnecting = false,
@@ -227,7 +263,27 @@ class AndroidBleGattDriver(
     }
 
     private fun findWritableMotorCharacteristic(gatt: BluetoothGatt): BluetoothGattCharacteristic? {
+        val customServices = gatt.services.orEmpty().filterNot { service ->
+            val uuidStr = service.uuid.toString().lowercase()
+            uuidStr.startsWith("000018")
+        }
+
+        for (service in customServices) {
+            for (characteristic in service.characteristics.orEmpty()) {
+                val props = characteristic.properties
+                val supportsNoResponse =
+                    (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                val supportsWrite =
+                    (props and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+                if (supportsNoResponse || supportsWrite) {
+                    return characteristic
+                }
+            }
+        }
+
         for (service in gatt.services.orEmpty()) {
+            val uuidStr = service.uuid.toString().lowercase()
+            if (uuidStr.startsWith("00001800") || uuidStr.startsWith("00001801")) continue
             for (characteristic in service.characteristics.orEmpty()) {
                 val props = characteristic.properties
                 val supportsNoResponse =
