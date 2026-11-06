@@ -5,7 +5,7 @@
 
 ## 1. Zero-Copy CameraX to OpenCV Grayscale Pipeline
 
-- **Decision**: Use AndroidX CameraX `ImageAnalysis` configured with `STRATEGY_KEEP_ONLY_LATEST` and `OUTPUT_IMAGE_FORMAT_YUV_420_888`, extracting `imageProxy.planes[0]` (the 8-bit luminance `Y` plane) directly into an OpenCV `Mat(height, width, CvType.CV_8UC1)` buffer with `try-finally` lifecycle management (`mat.release()` and `imageProxy.close()`).
+- **Decision**: Use AndroidX CameraX `ImageAnalysis` configured with `STRATEGY_KEEP_ONLY_LATEST`, `OUTPUT_IMAGE_FORMAT_YUV_420_888`, and ultra-wide `0.5x` zoom (`cameraControl.setZoomRatio(0.5f)` to capture the entire room), extracting `imageProxy.planes[0]` (the 8-bit luminance `Y` plane) directly into an OpenCV `Mat(height, width, CvType.CV_8UC1)` buffer with `try-finally` lifecycle management (`mat.release()` and `imageProxy.close()`).
 - **Rationale**:
   - Fiducial marker detection (ArUco `DICT_4X4_50` / `DICT_6X6_250`) and sub-pixel corner refinement (`CORNER_REFINE_SUBPIX`) operate exclusively on single-channel 8-bit grayscale intensities.
   - Because `YUV_420_888` plane 0 is already an uncompressed grayscale luminance plane, reading its `ByteBuffer` directly avoids expensive YUV-to-RGBA color space conversion and eliminates `Bitmap` heap allocations on every 33.3 ms frame.

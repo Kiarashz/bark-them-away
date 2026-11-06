@@ -125,7 +125,7 @@ During autonomous navigation, the system continuously monitors for optical occlu
 - **FR-006**: System MUST automatically abort active navigation, zero motor commands, alert the operator, and initiate background reconnection if the wireless connection drops mid-operation.
 
 #### Phase 2 / Slice 2: Live Camera Stream & Fiducial Pose Tracking
-- **FR-007**: System MUST capture live overhead video at $1920 \times 1080$ (1080p) or $1280 \times 720$ (720p) at $\ge 30\text{ FPS}$ using a latest-frame-only backpressure policy that drops stale buffered frames.
+- **FR-007**: System MUST capture live overhead video at $1920 \times 1080$ (1080p) or $1280 \times 720$ (720p) at $\ge 30\text{ FPS}$ with an ultra-wide `0.5x` zoom ratio (`setZoomRatio(0.5f)` to capture the entire room) using a latest-frame-only backpressure policy that drops stale buffered frames.
 - **FR-008**: System MUST detect square fiducial markers (`4x4_50` or `6x6_250` dictionaries) in incoming frames using sub-pixel corner refinement and extract the marker centroid $(u, v)$ and image-plane heading angle $\theta_{\text{px}}$ from the marker's top-edge vector.
 - **FR-009**: System MUST apply temporal smoothing (Exponential Moving Average or Kalman filtering) to extracted pose coordinates to suppress single-frame optical jitter.
 - **FR-010**: System MUST render a real-time graphical overlay on the live camera feed showing the detected marker bounding box, tag ID label, center indicator, directional heading arrow, and vision processing FPS.

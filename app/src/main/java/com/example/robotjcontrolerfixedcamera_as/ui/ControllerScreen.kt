@@ -106,12 +106,24 @@ fun ControllerScreen(
                         }
 
                     cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(
+                    val camera = cameraProvider.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         imageAnalysis
                     )
+
+                    // Set ultra-wide 0.5x zoom ratio so the stationary camera captures the entire room
+                    val zoomState = camera.cameraInfo.zoomState.value
+                    val targetZoomRatio = if (zoomState != null) {
+                        DEFAULT_ULTRA_WIDE_ZOOM_RATIO.coerceIn(
+                            zoomState.minZoomRatio,
+                            zoomState.maxZoomRatio
+                        )
+                    } else {
+                        DEFAULT_ULTRA_WIDE_ZOOM_RATIO
+                    }
+                    camera.cameraControl.setZoomRatio(targetZoomRatio)
                 } catch (e: Exception) {
                     Log.e("ControllerScreen", "Failed to bind CameraX use cases", e)
                 }
@@ -190,3 +202,5 @@ fun ControllerScreen(
         }
     }
 }
+
+private const val DEFAULT_ULTRA_WIDE_ZOOM_RATIO = 0.5f

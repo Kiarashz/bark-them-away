@@ -63,6 +63,7 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 * **FR-CAM-02 (Resolution & Format):** Target capture resolution of $1920 \times 1080$ ($1080\text{p}$) or $1280 \times 720$ ($720\text{p}$) in `ImageFormat.YUV_420_888` or `PixelFormat.RGBA_8888`.
 * **FR-CAM-03 (Zero-Copy Transfer):** Direct memory buffer access from Android `ImageProxy` to OpenCV `Mat` via native C++ pointer or direct byte buffer extraction without intermediate file storage or bitmap allocation.
 * **FR-CAM-04 (Frame Rate):** Maintain continuous background frame acquisition at $\ge 30\text{ FPS}$.
+* **FR-CAM-05 (Ultra-Wide 0.5x Zoom Ratio):** Configure CameraX `CameraControl.setZoomRatio(0.5f)` (clamped to the device's minimum supported zoom ratio) upon binding `DEFAULT_BACK_CAMERA` so the overhead camera uses the ultra-wide lens to capture the entire room floor area.
 
 ### 2.2 Floor-Plane Homography & Perspective Correction
 * **FR-HOM-01 (Interactive Calibration):** Provide an interactive setup screen allowing the operator to tap and drag 4 handle points $(p_0, p_1, p_2, p_3)$ on the live camera preview corresponding to the corners of a known rectangular floor area.
