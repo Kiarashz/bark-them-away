@@ -333,6 +333,7 @@ fun CameraPreview(
                 val previewView = PreviewView(ctx)
                 val executor = ContextCompat.getMainExecutor(ctx)
                 val objectDetector = SpatialAnalyzer.createObjectDetector()
+                val imageLabeler = SpatialAnalyzer.createImageLabeler()
 
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
@@ -349,20 +350,38 @@ fun CameraPreview(
                                 val mediaImage = imageProxy.image
                                 if (mediaImage != null) {
                                     val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                    objectDetector.process(image)
-                                        .addOnSuccessListener { objects ->
-                                            val cat = SpatialAnalyzer.filterAndAnalyzeCat(
-                                                detectedObjects = objects,
-                                                frameWidth = imageProxy.width,
-                                                frameHeight = imageProxy.height,
-                                                confidenceThreshold = 0.70f
-                                            )
-                                            fsmViewModel.onCatDetected(cat)
-                                            if (cat != null && !isBarking) {
-                                                isBarking = true
-                                            }
+                                    imageLabeler.process(image)
+                                        .addOnSuccessListener { labels ->
+                                            val labelPairs = labels.map { it.text to it.confidence }
+                                            objectDetector.process(image)
+                                                .addOnSuccessListener { objects ->
+                                                    val cat = SpatialAnalyzer.processImageLabelsAndObjects(
+                                                        labels = labelPairs,
+                                                        detectedObjects = objects,
+                                                        frameWidth = imageProxy.width,
+                                                        frameHeight = imageProxy.height,
+                                                        confidenceThreshold = 0.70f
+                                                    )
+                                                    fsmViewModel.onCatDetected(cat)
+                                                    if (cat != null && !isBarking) {
+                                                        isBarking = true
+                                                    }
+                                                }
+                                                .addOnFailureListener {
+                                                    val cat = SpatialAnalyzer.processImageLabelsAndObjects(
+                                                        labels = labelPairs,
+                                                        detectedObjects = emptyList(),
+                                                        frameWidth = imageProxy.width,
+                                                        frameHeight = imageProxy.height,
+                                                        confidenceThreshold = 0.70f
+                                                    )
+                                                    fsmViewModel.onCatDetected(cat)
+                                                }
+                                                .addOnCompleteListener {
+                                                    imageProxy.close()
+                                                }
                                         }
-                                        .addOnCompleteListener {
+                                        .addOnFailureListener {
                                             imageProxy.close()
                                         }
                                 } else {

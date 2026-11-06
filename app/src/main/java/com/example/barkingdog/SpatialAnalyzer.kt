@@ -1,6 +1,9 @@
 package com.example.barkingdog
 
 import android.graphics.Rect
+import com.google.mlkit.vision.label.ImageLabeler
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.objects.DetectedObject
 import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.ObjectDetector
@@ -26,6 +29,19 @@ object SpatialAnalyzer {
     const val TARGET_LABEL = "Cat"
     const val DEFAULT_CONFIDENCE_THRESHOLD = 0.70f
 
+    /**
+     * Determines if a given label text represents a cat entity (e.g. "Cat", "Feline", "Kitten", "Pet", "Small to medium-sized cats").
+     */
+    fun isCatLabel(text: String): Boolean {
+        val lower = text.lowercase().trim()
+        if (lower == "cat" || lower == "cats" || lower == "feline" || lower == "felines" ||
+            lower == "kitten" || lower == "kittens" || lower == "pet") {
+            return true
+        }
+        val words = lower.split("\\s+|-|_".toRegex())
+        return words.any { it == "cat" || it == "cats" || it == "feline" || it == "felines" || it == "kitten" || it == "kittens" }
+    }
+
     fun createObjectDetector(): ObjectDetector {
         val options = ObjectDetectorOptions.Builder()
             .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
@@ -33,6 +49,13 @@ object SpatialAnalyzer {
             .enableClassification()
             .build()
         return ObjectDetection.getClient(options)
+    }
+
+    fun createImageLabeler(): ImageLabeler {
+        val options = ImageLabelerOptions.Builder()
+            .setConfidenceThreshold(DEFAULT_CONFIDENCE_THRESHOLD)
+            .build()
+        return ImageLabeling.getClient(options)
     }
 
     /**
@@ -62,7 +85,7 @@ object SpatialAnalyzer {
     }
 
     /**
-     * Filters candidate detection objects for label "Cat" with confidence >= threshold,
+     * Filters candidate detection objects for cat-related labels with confidence >= threshold,
      * and maps to DetectedCat with centroid calculation and zone classification.
      */
     fun processDetectedObject(
@@ -73,14 +96,14 @@ object SpatialAnalyzer {
         confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD
     ): DetectedCat? {
         val catLabel = labels.firstOrNull { (text, confidence) ->
-            text.equals(TARGET_LABEL, ignoreCase = true) && confidence >= confidenceThreshold
+            isCatLabel(text) && confidence >= confidenceThreshold
         } ?: return null
 
         val xRatio = calculateXCenterRatio(boundingBox, frameWidth)
         val zone = classifyZone(xRatio)
 
         return DetectedCat(
-            label = catLabel.first,
+            label = "Cat",
             confidence = catLabel.second,
             boundingBox = boundingBox,
             frameWidth = frameWidth,
@@ -91,7 +114,7 @@ object SpatialAnalyzer {
     }
 
     /**
-     * Filters a list of ML Kit DetectedObjects for "Cat" detection with confidence >= threshold,
+     * Filters a list of ML Kit DetectedObjects for cat detection with confidence >= threshold,
      * returning the highest-confidence cat detection or null if none found.
      */
     fun filterAndAnalyzeCat(
@@ -104,5 +127,48 @@ object SpatialAnalyzer {
             val labels = obj.labels.map { it.text to it.confidence }
             processDetectedObject(labels, obj.boundingBox, frameWidth, frameHeight, confidenceThreshold)
         }.maxByOrNull { it.confidence }
+    }
+
+    /**
+     * Processes combined image labels (from ImageLabeler) and detected objects (from ObjectDetector)
+     * to identify cat detection (real cat or picture/photo of cat) and calculate spatial orientation.
+     */
+    fun processImageLabelsAndObjects(
+        labels: List<Pair<String, Float>>,
+        detectedObjects: List<DetectedObject>,
+        frameWidth: Int,
+        frameHeight: Int,
+        confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD
+    ): DetectedCat? {
+        val catLabel = labels.firstOrNull { (text, confidence) ->
+            isCatLabel(text) && confidence >= confidenceThreshold
+        }
+
+        if (catLabel != null) {
+            val bestObject = detectedObjects.maxByOrNull { obj ->
+                obj.boundingBox.width() * obj.boundingBox.height()
+            }
+            val boundingBox = bestObject?.boundingBox ?: Rect(
+                (frameWidth * 0.25f).toInt(),
+                (frameHeight * 0.25f).toInt(),
+                (frameWidth * 0.75f).toInt(),
+                (frameHeight * 0.75f).toInt()
+            )
+
+            val xRatio = calculateXCenterRatio(boundingBox, frameWidth)
+            val zone = classifyZone(xRatio)
+
+            return DetectedCat(
+                label = "Cat",
+                confidence = catLabel.second,
+                boundingBox = boundingBox,
+                frameWidth = frameWidth,
+                frameHeight = frameHeight,
+                xCenterRatio = xRatio,
+                zone = zone
+            )
+        }
+
+        return filterAndAnalyzeCat(detectedObjects, frameWidth, frameHeight, confidenceThreshold)
     }
 }

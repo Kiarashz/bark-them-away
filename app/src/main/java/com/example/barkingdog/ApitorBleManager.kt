@@ -245,11 +245,11 @@ class ApitorBleManager(private val context: Context) : BleManager(context) {
     }
 
     /**
-     * Executes a brief heartbeat rotation pulse with Yellow LED indication on Robot J.
+     * Executes a heartbeat 360-degree rotation pulse with Yellow LED indication on Robot J.
      */
     suspend fun performHeartbeatPulse(
-        speed: Int = 6,
-        durationMs: Long = 500L,
+        speed: Int = 12,
+        durationMs: Long = 2000L,
         color: ApitorProtocol.LedColor = ApitorProtocol.LedColor.YELLOW
     ) {
         sendCommand(ApitorProtocol.buildLedCommand(color = color))

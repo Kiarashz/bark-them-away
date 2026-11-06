@@ -129,4 +129,37 @@ class SpatialAnalyzerTest {
         assertNotNull(rightCat)
         assertEquals(SpatialZone.RIGHT, rightCat?.zone)
     }
+
+    @Test
+    fun testIsCatLabelVariants() {
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("Cat"))
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("cat"))
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("feline"))
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("Kitten"))
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("Small to medium-sized cats"))
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("Domestic short-haired cat"))
+        org.junit.Assert.assertTrue(SpatialAnalyzer.isCatLabel("Pet"))
+
+        org.junit.Assert.assertFalse(SpatialAnalyzer.isCatLabel("Dog"))
+        org.junit.Assert.assertFalse(SpatialAnalyzer.isCatLabel("Caterpillar"))
+        org.junit.Assert.assertFalse(SpatialAnalyzer.isCatLabel("Location"))
+    }
+
+    @Test
+    fun testProcessImageLabelsAndObjects() {
+        val width = 1000
+        val height = 1000
+
+        // Picture of a cat labeled "Feline" or "Small to medium-sized cats" by ImageLabeler
+        val catFromImageLabel = SpatialAnalyzer.processImageLabelsAndObjects(
+            labels = listOf("Small to medium-sized cats" to 0.82f),
+            detectedObjects = emptyList(),
+            frameWidth = width,
+            frameHeight = height
+        )
+        assertNotNull(catFromImageLabel)
+        assertEquals("Cat", catFromImageLabel?.label)
+        assertEquals(0.82f, catFromImageLabel?.confidence ?: 0f, 0.001f)
+        assertEquals(SpatialZone.CENTER, catFromImageLabel?.zone)
+    }
 }

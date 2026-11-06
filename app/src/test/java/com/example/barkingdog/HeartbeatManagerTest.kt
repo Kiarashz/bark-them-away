@@ -188,7 +188,7 @@ class HeartbeatManagerTest {
         )
 
         manager.startHeartbeat()
-        advanceTimeBy(60_501L) // 60s trigger + 500ms delay inside pulse
+        advanceTimeBy(62_001L) // 60s trigger + 2000ms delay inside 360° pulse
 
         val queue = bleManager.commandQueue.value
         assertEquals(4, queue.size)
@@ -197,8 +197,8 @@ class HeartbeatManagerTest {
         val expectedYellow = ApitorProtocol.buildLedCommand(color = ApitorProtocol.LedColor.YELLOW)
         assertArrayEquals(expectedYellow, queue[0])
 
-        // Frame 1: Rotate in place
-        val expectedRotate = ApitorProtocol.buildRotateInPlaceCommand(speed = 6, clockwise = true)
+        // Frame 1: Rotate in place (360° at speed 12)
+        val expectedRotate = ApitorProtocol.buildRotateInPlaceCommand(speed = 12, clockwise = true)
         assertArrayEquals(expectedRotate, queue[1])
 
         // Frame 2: Stop All
@@ -233,7 +233,7 @@ class HeartbeatManagerTest {
 
         // Now set isBusy = false and test next cycle
         isBusy = false
-        advanceTimeBy(60_501L)
+        advanceTimeBy(62_001L)
 
         assertEquals(1, manager.skippedCount.value)
         assertEquals(1, manager.triggerCount.value)
