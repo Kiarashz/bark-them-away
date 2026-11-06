@@ -25,10 +25,10 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 **Purpose**: Configure Android Gradle dependencies, manifest permissions, and modular package directories
 
-- [ ] T001 Configure version catalog entries for Jetpack Compose, CameraX (`1.4.1`), OpenCV Android (`4.10.0`), Lifecycle ViewModel/Runtime KTX, and Kotlin Coroutines (`kotlinx-coroutines-android`, `kotlinx-coroutines-test`) in `gradle/libs.versions.toml`
-- [ ] T002 Enable Jetpack Compose build features and declare runtime and unit test dependencies in `app/build.gradle.kts`
-- [ ] T003 [P] Declare permissions (`CAMERA`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_FINE_LOCATION`), hardware feature declarations, and `MainActivity` activity entry in `app/src/main/AndroidManifest.xml`
-- [ ] T004 [P] Create modular package directories (`domain/model`, `domain/state`, `ble`, `vision`, `homography`, `control`, `thermal`, `ui`) under `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/` and `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T001 Configure version catalog entries for Jetpack Compose, CameraX (`1.4.1`), OpenCV Android (`4.10.0`), Lifecycle ViewModel/Runtime KTX, and Kotlin Coroutines (`kotlinx-coroutines-android`, `kotlinx-coroutines-test`) in `gradle/libs.versions.toml`
+- [X] T002 Enable Jetpack Compose build features and declare runtime and unit test dependencies in `app/build.gradle.kts`
+- [X] T003 [P] Declare permissions (`CAMERA`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_FINE_LOCATION`), hardware feature declarations, and `MainActivity` activity entry in `app/src/main/AndroidManifest.xml`
+- [X] T004 [P] Create modular package directories (`domain/model`, `domain/state`, `ble`, `vision`, `homography`, `control`, `thermal`, `ui`) under `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/` and `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
 
 ---
 
