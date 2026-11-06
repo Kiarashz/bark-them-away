@@ -22,5 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BarkingDog"
+rootProject.name = "RobotJ controler fixed camera - AS"
 include(":app")
+ 
