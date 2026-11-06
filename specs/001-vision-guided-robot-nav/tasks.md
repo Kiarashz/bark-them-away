@@ -60,18 +60,18 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T012 [P] [US1] Write unit tests for 5-byte Apitor BLE packet serialization (`[0xAB, 0xCD, leftInt8, rightInt8, xorChecksum]`) and reference test vectors (`[0,0]`, `[+70,+70]`, `[-50,+50]`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializerTest.kt`
-- [ ] T013 [P] [US1] Write unit tests for 20 Hz (50 ms) conflated single-element overwrite queue and $3\times$ `[0, 0]` Emergency Stop burst in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
+- [X] T012 [P] [US1] Write unit tests for 5-byte Apitor BLE packet serialization (`[0xAB, 0xCD, leftInt8, rightInt8, xorChecksum]`) and reference test vectors (`[0,0]`, `[+70,+70]`, `[-50,+50]`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializerTest.kt`
+- [X] T013 [P] [US1] Write unit tests for 20 Hz (50 ms) conflated single-element overwrite queue and $3\times$ `[0, 0]` Emergency Stop burst in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
 
 ### Implementation for User Story 1
 
-- [ ] T014 [P] [US1] Implement `BlePacketSerializer` formatting `toPacketBytes(): ByteArray` with `byteArrayOf(0xAB.toByte(), 0xCD.toByte(), leftPwm.toByte(), rightPwm.toByte(), checksumByte)` where `checksumByte = (0xAB xor 0xCD xor (leftPwm and 0xFF) xor (rightPwm and 0xFF)).toByte()` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializer.kt`
-- [ ] T015 [P] [US1] Define `BleTransportDriver` interface and `BleConnectionStatus` state model in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleTransportDriver.kt`
-- [ ] T016 [US1] Implement `BleRateLimitedQueue` with single-element overwrite (`Channel.CONFLATED`), 50 ms minimum dispatch interval (20 Hz max), and unthrottled $3\times$ `[0, 0]` Emergency Stop burst in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt`
-- [ ] T017 [US1] Implement `AndroidBleGattDriver` with device name prefix filtering (`"Apitor"`, `"Robot J"`, `"RobotJ"`), 10,000 ms connection timeout, `WRITE_TYPE_NO_RESPONSE` GATT characteristic writes, and auto-reconnect on disconnect in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/AndroidBleGattDriver.kt`
-- [ ] T018 [US1] Implement `ControllerViewModel` Slice 1 state management (`ConnectBleClicked`, `DisconnectBleClicked`, `ManualDriveChanged`, `EmergencyStopClicked`, `AcknowledgeEmergencyStopClicked`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [ ] T019 [P] [US1] Implement `TelemetryHudPanel` with BLE connection status badge, manual left/right motor diagnostic sliders, motor PWM indicators, persistent red **EMERGENCY STOP** button, and E-Stop lock modal in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
-- [ ] T020 [US1] Implement `ControllerScreen` scaffold and runtime BLE/Camera permission launchers in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/MainActivity.kt`
+- [X] T014 [P] [US1] Implement `BlePacketSerializer` formatting `toPacketBytes(): ByteArray` with `byteArrayOf(0xAB.toByte(), 0xCD.toByte(), leftPwm.toByte(), rightPwm.toByte(), checksumByte)` where `checksumByte = (0xAB xor 0xCD xor (leftPwm and 0xFF) xor (rightPwm and 0xFF)).toByte()` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializer.kt`
+- [X] T015 [P] [US1] Define `BleTransportDriver` interface and `BleConnectionStatus` state model in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleTransportDriver.kt`
+- [X] T016 [US1] Implement `BleRateLimitedQueue` with single-element overwrite (`Channel.CONFLATED`), 50 ms minimum dispatch interval (20 Hz max), and unthrottled $3\times$ `[0, 0]` Emergency Stop burst in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt`
+- [X] T017 [US1] Implement `AndroidBleGattDriver` with device name prefix filtering (`"Apitor"`, `"Robot J"`, `"RobotJ"`), 10,000 ms connection timeout, `WRITE_TYPE_NO_RESPONSE` GATT characteristic writes, and auto-reconnect on disconnect in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/AndroidBleGattDriver.kt`
+- [X] T018 [US1] Implement `ControllerViewModel` Slice 1 state management (`ConnectBleClicked`, `DisconnectBleClicked`, `ManualDriveChanged`, `EmergencyStopClicked`, `AcknowledgeEmergencyStopClicked`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T019 [P] [US1] Implement `TelemetryHudPanel` with BLE connection status badge, manual left/right motor diagnostic sliders, motor PWM indicators, persistent red **EMERGENCY STOP** button, and E-Stop lock modal in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T020 [US1] Implement `ControllerScreen` scaffold and runtime BLE/Camera permission launchers in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/MainActivity.kt`
 
 **Checkpoint**: User Story 1 (MVP) is complete and independently testable — wireless motor actuation and Emergency Stop safeguards are operational
 
