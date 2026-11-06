@@ -9,15 +9,17 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
-import android.os.ParcelUuid
+import android.util.Log
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -57,14 +59,17 @@ class AndroidBleGattDriver(
     private var activeGatt: BluetoothGatt? = null
     private var motorCharacteristic: BluetoothGattCharacteristic? = null
     private var connectDeferred: CompletableDeferred<Boolean>? = null
+    private var descriptorWriteDeferred: CompletableDeferred<Boolean>? = null
+    private var charWriteDeferred: CompletableDeferred<Boolean>? = null
     private var activeScanCallback: ScanCallback? = null
+    private val scanDeviceMatched = AtomicBoolean(false)
     private var userInitiatedDisconnect = false
 
     private val rateLimitedQueue = BleRateLimitedQueue(
         scope = bleScope,
         minIntervalMs = BleRateLimitedQueue.DEFAULT_MIN_INTERVAL_MS
     ) { payload ->
-        writeCharacteristicPayload(payload)
+        writeCharacteristicPayload(payload, preferNoResponse = true)
     }
 
     override suspend fun startScanAndConnect(timeoutMs: Long): Boolean {
@@ -89,6 +94,7 @@ class AndroidBleGattDriver(
         }
 
         userInitiatedDisconnect = false
+        scanDeviceMatched.set(false)
         closeGattInternal()
 
         _connectionState.value = BleConnectionStatus(isConnecting = true)
@@ -103,12 +109,16 @@ class AndroidBleGattDriver(
                 val matchesUuid = uuids?.contains(UUID_SERVICE) == true
 
                 if (matchesTargetRobot(name) || matchesUuid) {
-                    stopBleScan(this)
-                    connectToDevice(device)
+                    if (scanDeviceMatched.compareAndSet(false, true)) {
+                        Log.d(TAG, "Matched robot BLE advertisement: name=$name address=${device.address}")
+                        stopBleScan(this)
+                        connectToDevice(device)
+                    }
                 }
             }
 
             override fun onScanFailed(errorCode: Int) {
+                Log.e(TAG, "BLE scan failed: errorCode=$errorCode")
                 _connectionState.value = BleConnectionStatus(
                     isConnected = false,
                     isConnecting = false,
@@ -124,6 +134,7 @@ class AndroidBleGattDriver(
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build()
 
+            Log.d(TAG, "Starting BLE scan for Apitor Robot J...")
             scanner.startScan(null, settings, scanCallback)
 
             val connected = withTimeoutOrNull(timeoutMs) {
@@ -173,6 +184,7 @@ class AndroidBleGattDriver(
     private fun connectToDevice(device: BluetoothDevice) {
         closeGattInternal()
         try {
+            Log.d(TAG, "Connecting GATT to ${device.address}...")
             activeGatt = device.connectGatt(
                 context,
                 false,
@@ -180,12 +192,14 @@ class AndroidBleGattDriver(
                 BluetoothDevice.TRANSPORT_LE
             )
         } catch (se: SecurityException) {
+            Log.e(TAG, "SecurityException on connectGatt", se)
             connectDeferred?.complete(false)
         }
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            Log.d(TAG, "onConnectionStateChange: status=$status newState=$newState")
             if (status != BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                 closeGattInternal()
                 _connectionState.value = BleConnectionStatus(
@@ -228,6 +242,8 @@ class AndroidBleGattDriver(
                         deviceAddress = gatt.device?.address,
                         errorMessage = if (userInitiatedDisconnect) null else "BLE link disconnected (status $status)"
                     )
+                    descriptorWriteDeferred?.complete(false)
+                    charWriteDeferred?.complete(false)
                     connectDeferred?.complete(false)
                     if (wasConnected && !userInitiatedDisconnect) {
                         onUnexpectedDisconnect()
@@ -237,6 +253,7 @@ class AndroidBleGattDriver(
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            Log.d(TAG, "onServicesDiscovered: status=$status services=${gatt.services?.map { it.uuid }}")
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGattInternal()
                 _connectionState.value = BleConnectionStatus(
@@ -254,24 +271,63 @@ class AndroidBleGattDriver(
 
             if (writeChar != null) {
                 motorCharacteristic = writeChar
+                Log.d(TAG, "Selected write characteristic: uuid=${writeChar.uuid} props=0x${writeChar.properties.toString(16)}")
 
                 val notifyChar = apitorService?.getCharacteristic(UUID_NOTIFY)
-                if (notifyChar != null) {
-                    try {
-                        gatt.setCharacteristicNotification(notifyChar, true)
-                        val descriptor = notifyChar.getDescriptor(UUID_CCCD)
-                        if (descriptor != null) {
-                            @Suppress("DEPRECATION")
-                            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                            @Suppress("DEPRECATION")
-                            gatt.writeDescriptor(descriptor)
-                        }
-                    } catch (_: Exception) {}
-                }
-
                 bleScope.launch {
-                    writeCharacteristicPayload(AUTH_FRAME_ROBOT_J)
-                    delay(200L)
+                    if (notifyChar != null) {
+                        try {
+                            gatt.setCharacteristicNotification(notifyChar, true)
+                            val descriptor = notifyChar.getDescriptor(UUID_CCCD)
+                            if (descriptor != null) {
+                                val descDeferred = CompletableDeferred<Boolean>()
+                                descriptorWriteDeferred = descDeferred
+                                val initiated = writeCccdDescriptor(gatt, descriptor)
+                                Log.d(TAG, "CCCD writeDescriptor initiated=$initiated")
+                                if (initiated) {
+                                    withTimeoutOrNull(1_000L) {
+                                        descDeferred.await()
+                                    }
+                                }
+                                delay(100L)
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed enabling notifications on $UUID_NOTIFY", e)
+                        }
+                    }
+
+                    var authSent = false
+                    for (attempt in 1..5) {
+                        val writeDeferred = CompletableDeferred<Boolean>()
+                        charWriteDeferred = writeDeferred
+                        val dispatched = writeCharacteristicPayload(
+                            payload = AUTH_FRAME_ROBOT_J,
+                            preferNoResponse = false
+                        )
+                        Log.d(TAG, "AUTH_FRAME_ROBOT_J attempt $attempt dispatched=$dispatched")
+                        if (dispatched) {
+                            withTimeoutOrNull(400L) {
+                                writeDeferred.await()
+                            }
+                            authSent = true
+                            break
+                        }
+                        delay(120L)
+                    }
+
+                    // Also send with WRITE_TYPE_NO_RESPONSE if supported to satisfy firmware variants
+                    if ((writeChar.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0 &&
+                        (writeChar.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+                    ) {
+                        delay(80L)
+                        writeCharacteristicPayload(
+                            payload = AUTH_FRAME_ROBOT_J,
+                            preferNoResponse = true
+                        )
+                    }
+
+                    Log.d(TAG, "Apitor Robot J handshake complete (authSent=$authSent)")
+                    delay(150L)
 
                     rateLimitedQueue.start()
                     _connectionState.value = BleConnectionStatus(
@@ -291,6 +347,46 @@ class AndroidBleGattDriver(
                 )
                 connectDeferred?.complete(false)
             }
+        }
+
+        override fun onDescriptorWrite(
+            gatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int
+        ) {
+            Log.d(TAG, "onDescriptorWrite: uuid=${descriptor.uuid} status=$status")
+            descriptorWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            Log.d(TAG, "onCharacteristicWrite: uuid=${characteristic.uuid} status=$status")
+            charWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun writeCccdDescriptor(
+        gatt: BluetoothGatt,
+        descriptor: BluetoothGattDescriptor
+    ): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val res = gatt.writeDescriptor(
+                    descriptor,
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                )
+                res == BluetoothStatusCodes.SUCCESS
+            } else {
+                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                gatt.writeDescriptor(descriptor)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "writeCccdDescriptor error", e)
+            false
         }
     }
 
@@ -331,19 +427,42 @@ class AndroidBleGattDriver(
     }
 
     @Suppress("DEPRECATION")
-    private fun writeCharacteristicPayload(payload: ByteArray): Boolean {
+    private fun writeCharacteristicPayload(
+        payload: ByteArray,
+        preferNoResponse: Boolean = true
+    ): Boolean {
         val gatt = activeGatt ?: return false
         val characteristic = motorCharacteristic ?: return false
+        val props = characteristic.properties
+        val supportsNoResponse =
+            (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        val supportsWrite =
+            (props and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+
+        val writeType = when {
+            preferNoResponse && supportsNoResponse ->
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            supportsWrite ->
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            supportsNoResponse ->
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            else ->
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        }
+
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val result = gatt.writeCharacteristic(
                     characteristic,
                     payload,
-                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    writeType
                 )
-                result == BluetoothGatt.GATT_SUCCESS
+                if (result != BluetoothStatusCodes.SUCCESS) {
+                    Log.w(TAG, "writeCharacteristic returned code=$result (writeType=$writeType)")
+                }
+                result == BluetoothStatusCodes.SUCCESS
             } else {
-                characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                characteristic.writeType = writeType
                 characteristic.value = payload
                 gatt.writeCharacteristic(characteristic)
             }
@@ -353,12 +472,12 @@ class AndroidBleGattDriver(
     }
 
     private fun stopBleScan(callback: ScanCallback) {
-        try {
-            bluetoothAdapter?.bluetoothLeScanner?.stopScan(callback)
-        } catch (_: Exception) {
-        }
         if (activeScanCallback === callback) {
             activeScanCallback = null
+            try {
+                bluetoothAdapter?.bluetoothLeScanner?.stopScan(callback)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -370,10 +489,14 @@ class AndroidBleGattDriver(
         } finally {
             activeGatt = null
             motorCharacteristic = null
+            descriptorWriteDeferred?.complete(false)
+            charWriteDeferred?.complete(false)
         }
     }
 
     companion object {
+        private const val TAG = "AndroidBleGattDriver"
+
         val UUID_SERVICE: UUID = UUID.fromString("0000f0ff-0000-1000-8000-00805f9b34fb")
         val UUID_WRITE: UUID = UUID.fromString("0000f001-0000-1000-8000-00805f9b34fb")
         val UUID_NOTIFY: UUID = UUID.fromString("0000f002-0000-1000-8000-00805f9b34fb")
