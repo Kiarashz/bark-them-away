@@ -78,30 +78,30 @@ class PidMotionControllerTest {
             pointBMeters = Point2D(1.5, 0.5)
         )
 
-        // Case 1: Robot heading is -45 deg (-PI/4), desired is 0 -> deltaTheta = +PI/4 (+45 deg)
+        // Case 1: Robot heading is -45 deg (-PI/4, pointing up-right), desired is 0 (right)
+        // -> deltaTheta = +PI/4 (+45 deg clockwise in top-down floor coords) -> right turn (leftPwm > rightPwm)
         val posePositiveError = createPose(x = 0.5, y = 0.5, headingRadFloor = -PI / 4.0)
         val stepPos = controller.computeControlStep(posePositiveError, waypoints, dtSeconds = 0.05)
 
         assertEquals(45.0, stepPos.headingErrorDeg, 1e-4)
         assertFalse(stepPos.isPivotingInPlace)
-        // omega > 0 -> leftPwm < rightPwm
         assertTrue(
-            "Expected leftPwm < rightPwm for positive heading error, got L=${stepPos.motorCommand.leftPwm}, R=${stepPos.motorCommand.rightPwm}",
-            stepPos.motorCommand.leftPwm < stepPos.motorCommand.rightPwm
+            "Expected leftPwm > rightPwm for clockwise (+45 deg) right turn, got L=${stepPos.motorCommand.leftPwm}, R=${stepPos.motorCommand.rightPwm}",
+            stepPos.motorCommand.leftPwm > stepPos.motorCommand.rightPwm
         )
 
         controller.reset()
 
-        // Case 2: Robot heading is +30 deg (+PI/6), desired is 0 -> deltaTheta = -PI/6 (-30 deg)
+        // Case 2: Robot heading is +30 deg (+PI/6, pointing down-right), desired is 0 (right)
+        // -> deltaTheta = -PI/6 (-30 deg counter-clockwise in top-down floor coords) -> left turn (leftPwm < rightPwm)
         val poseNegativeError = createPose(x = 0.5, y = 0.5, headingRadFloor = PI / 6.0)
         val stepNeg = controller.computeControlStep(poseNegativeError, waypoints, dtSeconds = 0.05)
 
         assertEquals(-30.0, stepNeg.headingErrorDeg, 1e-4)
         assertFalse(stepNeg.isPivotingInPlace)
-        // omega < 0 -> leftPwm > rightPwm
         assertTrue(
-            "Expected leftPwm > rightPwm for negative heading error, got L=${stepNeg.motorCommand.leftPwm}, R=${stepNeg.motorCommand.rightPwm}",
-            stepNeg.motorCommand.leftPwm > stepNeg.motorCommand.rightPwm
+            "Expected leftPwm < rightPwm for counter-clockwise (-30 deg) left turn, got L=${stepNeg.motorCommand.leftPwm}, R=${stepNeg.motorCommand.rightPwm}",
+            stepNeg.motorCommand.leftPwm < stepNeg.motorCommand.rightPwm
         )
     }
 
@@ -121,15 +121,15 @@ class PidMotionControllerTest {
             pointBMeters = Point2D(1.8, 0.5)
         )
 
-        // Robot is at (1.0, 0.3) -> 0.20 m off path, pointing at desired heading toward B
+        // Robot is at (1.0, 0.3) -> 0.20 m off path (to the left/top of segment y=0.5), pointing at desired heading
         val desiredHeading = Point2D(1.0, 0.3).angleTo(Point2D(1.8, 0.5))
         val pose = createPose(x = 1.0, y = 0.3, headingRadFloor = desiredHeading)
         val step = controller.computeControlStep(pose, waypoints, dtSeconds = 0.05)
 
         assertEquals(0.20, kotlin.math.abs(step.crossTrackErrorMeters), 1e-4)
-        // Robot is at y=0.3 (to the left/top of segment y=0.5), needs positive heading rate (towards +y) to return to y=0.5
+        // Robot is at y=0.3 (left of segment y=0.5), needs clockwise right turn (omega > 0 -> leftPwm > rightPwm) to return to y=0.5
         assertTrue("Expected positive steering omega to return toward y=0.5", step.omega > 0.0)
-        assertTrue(step.motorCommand.leftPwm < step.motorCommand.rightPwm)
+        assertTrue(step.motorCommand.leftPwm > step.motorCommand.rightPwm)
     }
 
     @Test
@@ -175,13 +175,13 @@ class PidMotionControllerTest {
             pointBMeters = Point2D(1.8, 0.5)
         )
 
-        // 1. Heading error = 120 deg (> 90 deg) -> enters pivot-in-place (V_target = 0, PWM_L = -PWM_R)
+        // 1. Heading error = +120 deg (> 90 deg) -> enters pivot-in-place (V_target = 0, PWM_L = -PWM_R, clockwise turn)
         val pose120 = createPose(x = 0.5, y = 0.5, headingRadFloor = -2.0 * PI / 3.0)
         val step120 = controller.computeControlStep(pose120, waypoints, dtSeconds = 0.05)
         assertTrue(step120.isPivotingInPlace)
         assertEquals(0.0, step120.targetForwardSpeed, 1e-6)
         assertEquals(-step120.motorCommand.leftPwm, step120.motorCommand.rightPwm)
-        assertTrue(step120.motorCommand.rightPwm > 0)
+        assertTrue(step120.motorCommand.leftPwm > 0)
 
         // 2. Heading error reduces to 45 deg (between 20 and 90 deg) -> remains in pivot-in-place due to hysteresis
         val pose45 = createPose(x = 0.5, y = 0.5, headingRadFloor = -PI / 4.0)
@@ -244,8 +244,8 @@ class PidMotionControllerTest {
 
         assertTrue(step.motorCommand.leftPwm in -100..100)
         assertTrue(step.motorCommand.rightPwm in -100..100)
-        assertEquals(-100, step.motorCommand.leftPwm)
-        assertEquals(100, step.motorCommand.rightPwm)
+        assertEquals(100, step.motorCommand.leftPwm)
+        assertEquals(-100, step.motorCommand.rightPwm)
     }
 
     @Test

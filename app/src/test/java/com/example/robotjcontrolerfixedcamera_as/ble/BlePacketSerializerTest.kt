@@ -70,27 +70,27 @@ class BlePacketSerializerTest {
             stopFrames[0]
         )
 
-        // 2. Full Forward [+100, +100] -> M1 FORWARD (0x01) speed 12, M2 BACKWARD (0x02) speed 12
+        // 2. Full Forward [+100, +100] -> M1 = 0x02 speed 12, M2 = 0x01 speed 12
         val forwardFrames = BlePacketSerializer.serializeApitorHardwareFrames(MotorCommand(100, 100))
         assertEquals(2, forwardFrames.size)
         assertArrayEquals(
-            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x06, 0x01, 0x0C),
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x06, 0x02, 0x0C),
             forwardFrames[0]
         )
         assertArrayEquals(
-            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x02, 0x0C),
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x01, 0x0C),
             forwardFrames[1]
         )
 
-        // 3. Pivot Left [-50, +50] -> M1 BACKWARD (0x02) speed 6, M2 BACKWARD (0x02) speed 6
+        // 3. Pivot Left [-50, +50] -> M1 backward (0x01) speed 6, M2 forward (0x01) speed 6
         val pivotLeftFrames = BlePacketSerializer.serializeApitorHardwareFrames(MotorCommand(-50, 50))
         assertEquals(2, pivotLeftFrames.size)
         assertArrayEquals(
-            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x06, 0x02, 0x06),
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x06, 0x01, 0x06),
             pivotLeftFrames[0]
         )
         assertArrayEquals(
-            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x02, 0x06),
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x01, 0x06),
             pivotLeftFrames[1]
         )
     }

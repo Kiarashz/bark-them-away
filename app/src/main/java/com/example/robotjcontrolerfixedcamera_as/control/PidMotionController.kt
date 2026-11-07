@@ -181,9 +181,12 @@ class PidMotionController(
             min(steerSpeed, rampSpeed).coerceAtLeast(MIN_APPROACH_SPEED_PWM)
         }
 
-        // Differential motor PWM mapping: PWM_L = clamp(V_target - ω), PWM_R = clamp(V_target + ω)
-        val rawLeftPwm = (targetForwardSpeed - omega).roundToInt()
-        val rawRightPwm = (targetForwardSpeed + omega).roundToInt()
+        // Differential motor PWM mapping in top-down floor coordinates (+x right, +y down):
+        // Positive angle increment (Δθ > 0, ω > 0) is a clockwise (right) turn,
+        // which requires the left wheel to drive faster than the right wheel:
+        // PWM_L = clamp(V_target + ω), PWM_R = clamp(V_target - ω)
+        val rawLeftPwm = (targetForwardSpeed + omega).roundToInt()
+        val rawRightPwm = (targetForwardSpeed - omega).roundToInt()
 
         val motorCommand = MotorCommand(
             leftPwm = rawLeftPwm,

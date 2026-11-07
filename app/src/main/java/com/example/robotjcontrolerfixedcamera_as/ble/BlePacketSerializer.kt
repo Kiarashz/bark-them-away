@@ -23,8 +23,12 @@ object BlePacketSerializer {
     const val APITOR_PORT_M2: Byte = 0x07.toByte()
     const val APITOR_PORT_STOP_ALL: Byte = 0x10.toByte()
     const val APITOR_DIR_STOP: Byte = 0x00.toByte()
-    const val APITOR_DIR_FORWARD: Byte = 0x01.toByte()
-    const val APITOR_DIR_BACKWARD: Byte = 0x02.toByte()
+    // Physical Apitor Robot J forward travel (toward the red heading arrow) corresponds to
+    // M1 = 0x02 and M2 = 0x01; reverse travel corresponds to M1 = 0x01 and M2 = 0x02.
+    const val APITOR_DIR_M1_FORWARD: Byte = 0x02.toByte()
+    const val APITOR_DIR_M1_BACKWARD: Byte = 0x01.toByte()
+    const val APITOR_DIR_M2_FORWARD: Byte = 0x01.toByte()
+    const val APITOR_DIR_M2_BACKWARD: Byte = 0x02.toByte()
     const val APITOR_MAX_SPEED_STEP: Int = 12
 
     fun serialize(command: MotorCommand): ByteArray =
@@ -76,10 +80,10 @@ object BlePacketSerializer {
     /**
      * Serializes a differential [MotorCommand] into the physical Apitor Robot J BLE GATT frames.
      *
-     * Note on physical motor mounting (`ApitorProtocol.kt`):
-     * - Left motor (`M1 = 0x06`): forward travel uses `APITOR_DIR_FORWARD (0x01)`, backward uses `0x02`.
+     * Note on physical motor mounting:
+     * - Left motor (`M1 = 0x06`): forward travel uses `APITOR_DIR_M1_FORWARD (0x02)`, backward uses `0x01`.
      * - Right motor (`M2 = 0x07`): mirrored physical orientation means forward robot travel uses
-     *   `APITOR_DIR_BACKWARD (0x02)` and backward robot travel uses `APITOR_DIR_FORWARD (0x01)`.
+     *   `APITOR_DIR_M2_FORWARD (0x01)` and backward robot travel uses `APITOR_DIR_M2_BACKWARD (0x02)`.
      */
     fun serializeApitorHardwareFrames(command: MotorCommand): List<ByteArray> {
         val leftPwm = command.leftPwm.coerceIn(MotorCommand.MIN_PWM, MotorCommand.MAX_PWM)
@@ -91,16 +95,16 @@ object BlePacketSerializer {
 
         val leftSpeed = pwmToApitorSpeedStep(leftPwm)
         val leftDirection = when {
-            leftPwm > 0 -> APITOR_DIR_FORWARD
-            leftPwm < 0 -> APITOR_DIR_BACKWARD
+            leftPwm > 0 -> APITOR_DIR_M1_FORWARD
+            leftPwm < 0 -> APITOR_DIR_M1_BACKWARD
             else -> APITOR_DIR_STOP
         }
 
         val rightSpeed = pwmToApitorSpeedStep(rightPwm)
         // Right wheel motor M2 is physically mounted opposite to M1 on Apitor Robot J
         val rightDirection = when {
-            rightPwm > 0 -> APITOR_DIR_BACKWARD
-            rightPwm < 0 -> APITOR_DIR_FORWARD
+            rightPwm > 0 -> APITOR_DIR_M2_FORWARD
+            rightPwm < 0 -> APITOR_DIR_M2_BACKWARD
             else -> APITOR_DIR_STOP
         }
 
