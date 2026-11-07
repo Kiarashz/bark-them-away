@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.robotjcontrolerfixedcamera_as.ble.BleTransportDriver
 import com.example.robotjcontrolerfixedcamera_as.control.ClosedLoopNavigationCoordinator
+import com.example.robotjcontrolerfixedcamera_as.control.OpticalWatchdog
 import com.example.robotjcontrolerfixedcamera_as.control.PidMotionController
+import com.example.robotjcontrolerfixedcamera_as.control.WatchdogAction
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import com.example.robotjcontrolerfixedcamera_as.domain.model.HomographyCalibration
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
@@ -18,6 +20,8 @@ import com.example.robotjcontrolerfixedcamera_as.domain.state.SystemStateMachine
 import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographySolver
+import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager
+import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationPolicy
 import com.example.robotjcontrolerfixedcamera_as.vision.PoseSmoother
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +40,9 @@ class ControllerViewModel(
     private val calibrationRepository: CalibrationRepository = CalibrationRepository(),
     private val homographySolver: HomographySolver = HomographyMath,
     private val groundPoseSmoother: PoseSmoother = PoseSmoother(),
-    private val pidController: PidMotionController = PidMotionController()
+    private val pidController: PidMotionController = PidMotionController(),
+    private val opticalWatchdog: OpticalWatchdog = OpticalWatchdog(),
+    private val thermalAdaptationManager: ThermalAdaptationManager = ThermalAdaptationManager()
 ) : ViewModel() {
 
     private val _telemetry = MutableStateFlow(TelemetrySnapshot())
@@ -62,6 +68,9 @@ class ControllerViewModel(
     private val _waypointSelectionMode = MutableStateFlow(WaypointSelectionMode.NONE)
     val waypointSelectionMode: StateFlow<WaypointSelectionMode> = _waypointSelectionMode.asStateFlow()
 
+    private val _thermalPolicy = MutableStateFlow(ThermalAdaptationPolicy())
+    val thermalPolicy: StateFlow<ThermalAdaptationPolicy> = _thermalPolicy.asStateFlow()
+
     private var hasInitializedDefaultFrameSize = calibrationRepository.hasSavedCalibration()
     private var isHomographyCalibrated: Boolean = true
 
@@ -70,25 +79,36 @@ class ControllerViewModel(
         stateMachine = stateMachine,
         bleDriver = bleDriver,
         pidController = pidController,
+        opticalWatchdog = opticalWatchdog,
         onTickUpdate = { tickUpdate ->
+            val watchdog = tickUpdate.watchdogDecision
             _telemetry.update { current ->
+                val isOutOfBounds = watchdog?.action == WatchdogAction.OUT_OF_BOUNDS_EMERGENCY_STOP ||
+                    (current.isOutOfBoundsFault && stateMachine.state.value == SystemState.EMERGENCY_STOP)
+                val remainingLostMs = when (watchdog?.action) {
+                    WatchdogAction.ENTERED_TRACKING_LOST,
+                    WatchdogAction.HOLDING_TRACKING_LOST -> watchdog.remainingRecoveryMs
+                    else -> 0L
+                }
+                val message = when {
+                    watchdog?.alertMessage != null -> watchdog.alertMessage
+                    tickUpdate.isArrived -> "ARRIVED at Point B (within %.0f cm)!".format(
+                        _waypoints.value.toleranceRadiusMeters * 100.0
+                    )
+                    tickUpdate.isPivotingInPlace -> "Pivoting in place (|Δθ| = %.0f°) to align with Point B...".format(
+                        kotlin.math.abs(tickUpdate.headingErrorDeg)
+                    )
+                    else -> current.alertMessage
+                }
                 current.copy(
                     headingErrorDeg = tickUpdate.headingErrorDeg,
                     crossTrackErrorMeters = tickUpdate.crossTrackErrorMeters,
                     distanceToTargetMeters = tickUpdate.distanceToTargetMeters,
                     lastMotorCommand = tickUpdate.motorCommand,
                     endToEndLatencyMs = tickUpdate.endToEndLatencyMs,
-                    alertMessage = if (tickUpdate.isArrived) {
-                        "ARRIVED at Point B (within %.0f cm)!".format(
-                            _waypoints.value.toleranceRadiusMeters * 100.0
-                        )
-                    } else if (tickUpdate.isPivotingInPlace) {
-                        "Pivoting in place (|Δθ| = %.0f°) to align with Point B...".format(
-                            kotlin.math.abs(tickUpdate.headingErrorDeg)
-                        )
-                    } else {
-                        current.alertMessage
-                    }
+                    trackingLostRemainingMs = remainingLostMs,
+                    isOutOfBoundsFault = isOutOfBounds,
+                    alertMessage = message
                 )
             }
         }
@@ -221,6 +241,43 @@ class ControllerViewModel(
                 }
             )
         }
+
+        // Recompute thermal ROI crop around the latest upright marker centroid (or revert to null if lost)
+        val (currentW, currentH) = _analyzedFrameSize.value
+        _thermalPolicy.value = thermalAdaptationManager.onThermalStatusChanged(
+            thermalStatus = _telemetry.value.thermalStatusLevel,
+            lastKnownMarkerCentroidPx = marker?.centroidPx,
+            frameWidthPx = currentW,
+            frameHeightPx = currentH
+        )
+    }
+
+    /**
+     * Updates thermal status level from Android PowerManager and recomputes adaptive vision policy.
+     */
+    fun onThermalStatusChanged(thermalStatus: Int) {
+        val (frameW, frameH) = _analyzedFrameSize.value
+        val policy = thermalAdaptationManager.onThermalStatusChanged(
+            thermalStatus = thermalStatus,
+            lastKnownMarkerCentroidPx = _detectedMarker.value?.centroidPx,
+            frameWidthPx = frameW,
+            frameHeightPx = frameH
+        )
+        _thermalPolicy.value = policy
+        _telemetry.update { current ->
+            current.copy(thermalStatusLevel = thermalStatus)
+        }
+    }
+
+    /**
+     * Safely halts active autonomous navigation and zeroes motors if the activity is backgrounded.
+     */
+    fun onActivityPaused() {
+        val currentState = stateMachine.state.value
+        if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
+            handlePauseNavigation()
+        }
+        thermalAdaptationManager.releaseWakeLock()
     }
 
     fun onIntent(intent: ControllerIntent) {
@@ -674,6 +731,8 @@ class ControllerViewModel(
         _telemetry.update { current ->
             current.copy(
                 lastMotorCommand = MotorCommand.stop(),
+                trackingLostRemainingMs = 0L,
+                isOutOfBoundsFault = false,
                 alertMessage = null
             )
         }
@@ -681,6 +740,7 @@ class ControllerViewModel(
 
     override fun onCleared() {
         navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
+        thermalAdaptationManager.releaseWakeLock()
         super.onCleared()
     }
 

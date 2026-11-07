@@ -16,12 +16,14 @@ import androidx.core.content.ContextCompat
 import com.example.robotjcontrolerfixedcamera_as.ble.AndroidBleGattDriver
 import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
 import com.example.robotjcontrolerfixedcamera_as.homography.SharedPreferencesCalibrationStorage
+import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager
 import com.example.robotjcontrolerfixedcamera_as.ui.ControllerScreen
 import com.example.robotjcontrolerfixedcamera_as.ui.ControllerViewModel
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var bleDriver: AndroidBleGattDriver
+    private lateinit var thermalAdaptationManager: ThermalAdaptationManager
     private lateinit var controllerViewModel: ControllerViewModel
     private var hasCameraPermission by mutableStateOf(false)
 
@@ -48,9 +50,17 @@ class MainActivity : ComponentActivity() {
         val calibrationRepository = CalibrationRepository(
             storage = SharedPreferencesCalibrationStorage(applicationContext)
         )
+        thermalAdaptationManager = ThermalAdaptationManager(
+            onThermalStatusChangedCallback = { status ->
+                if (::controllerViewModel.isInitialized) {
+                    controllerViewModel.onThermalStatusChanged(status)
+                }
+            }
+        )
         controllerViewModel = ControllerViewModel(
             bleDriver = bleDriver,
-            calibrationRepository = calibrationRepository
+            calibrationRepository = calibrationRepository,
+            thermalAdaptationManager = thermalAdaptationManager
         )
 
         setContent {
@@ -63,7 +73,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::thermalAdaptationManager.isInitialized) {
+            thermalAdaptationManager.onForegroundResume(this)
+        }
+    }
+
+    override fun onPause() {
+        if (::controllerViewModel.isInitialized) {
+            controllerViewModel.onActivityPaused()
+        }
+        if (::thermalAdaptationManager.isInitialized) {
+            thermalAdaptationManager.onBackgroundPause(this)
+        }
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        if (::thermalAdaptationManager.isInitialized) {
+            thermalAdaptationManager.onBackgroundPause(this)
+        }
         if (::bleDriver.isInitialized) {
             bleDriver.disconnect()
         }

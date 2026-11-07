@@ -1,5 +1,6 @@
 package com.example.robotjcontrolerfixedcamera_as.ui
 
+import android.os.PowerManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -114,12 +115,34 @@ fun TelemetryHudPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "State: ${telemetry.systemState.name}",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "State: ${telemetry.systemState.name}",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val isThermalThrottled = telemetry.thermalStatusLevel >= PowerManager.THERMAL_STATUS_SEVERE
+                        Text(
+                            text = if (isThermalThrottled) {
+                                "THERMAL THROTTLE (720p•15FPS•ROI)"
+                            } else {
+                                "Thermal: OK"
+                            },
+                            color = if (isThermalThrottled) Color(0xFFFF7043) else Color(0xFF81C784),
+                            fontSize = 10.sp,
+                            fontWeight = if (isThermalThrottled) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .background(
+                                    color = if (isThermalThrottled) Color(0x44FF5722) else Color(0x224CAF50),
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                     Text(
                         text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
                         color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
@@ -427,6 +450,51 @@ fun TelemetryHudPanel(
                         modifier = Modifier
                             .weight(1f)
                             .height(26.dp)
+                    )
+                }
+            }
+
+            // TRACKING_LOST Recovery Countdown Banner (FR-021 / T050)
+            if (telemetry.systemState == SystemState.TRACKING_LOST) {
+                val remainingSec = (telemetry.trackingLostRemainingMs.coerceAtLeast(0L)) / 1000.0
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF4E342E), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "TRACKING LOST — Motors [0, 0] • Re-acquiring Tag",
+                        color = Color(0xFFFFD54F),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "E-Stop in %.1fs".format(remainingSec),
+                        color = Color(0xFFFFAB91),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Out-of-Bounds Boundary Protection Alert Banner (FR-012 / FR-015 / T050)
+            if (telemetry.isOutOfBoundsFault || telemetry.robotPose?.isWithinBounds == false) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF5D1010), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "BOUNDARY FAULT: Robot outside calibrated floor quad [0..1]²",
+                        color = Color(0xFFFF8A80),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

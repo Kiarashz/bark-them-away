@@ -58,6 +58,7 @@ fun ControllerScreen(
     val editingCornersPx by viewModel.editingCornersPx.collectAsState()
     val waypoints by viewModel.waypoints.collectAsState()
     val waypointSelectionMode by viewModel.waypointSelectionMode.collectAsState()
+    val thermalPolicy by viewModel.thermalPolicy.collectAsState()
     var activeZoomRatio by remember { mutableFloatStateOf(DEFAULT_ULTRA_WIDE_ZOOM_RATIO) }
 
     val context = LocalContext.current
@@ -77,6 +78,11 @@ fun ControllerScreen(
         )
     }
 
+    LaunchedEffect(thermalPolicy) {
+        frameAnalyzer.minFrameIntervalMs = thermalPolicy.minFrameIntervalMs
+        frameAnalyzer.activeRoiPx = thermalPolicy.detectionRoiBounds?.toAndroidRect()
+    }
+
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FIT_CENTER
@@ -84,7 +90,12 @@ fun ControllerScreen(
         }
     }
 
-    LaunchedEffect(hasCameraPermission, lifecycleOwner) {
+    LaunchedEffect(
+        hasCameraPermission,
+        lifecycleOwner,
+        thermalPolicy.targetCaptureWidthPx,
+        thermalPolicy.targetCaptureHeightPx
+    ) {
         if (!hasCameraPermission) return@LaunchedEffect
 
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
@@ -98,7 +109,10 @@ fun ControllerScreen(
                         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(
                             ResolutionStrategy(
-                                Size(1280, 960),
+                                Size(
+                                    thermalPolicy.targetCaptureWidthPx,
+                                    thermalPolicy.targetCaptureHeightPx
+                                ),
                                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                             )
                         )

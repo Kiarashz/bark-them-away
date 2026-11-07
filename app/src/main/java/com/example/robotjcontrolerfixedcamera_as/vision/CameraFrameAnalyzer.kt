@@ -82,17 +82,37 @@ class CameraFrameAnalyzer(
 
         visionScope.launch {
             try {
+                val normalizedRot = ((rotationDegrees % 360) + 360) % 360
+                val uprightWidth = if (normalizedRot == 90 || normalizedRot == 270) rawHeight else rawWidth
+                val uprightHeight = if (normalizedRot == 90 || normalizedRot == 270) rawWidth else rawHeight
+
+                val rawRoi = roiSnapshot?.let {
+                    mapUprightRoiToRaw(
+                        uprightRoi = it,
+                        rawWidth = rawWidth,
+                        rawHeight = rawHeight,
+                        rotationDegrees = normalizedRot
+                    )
+                }
+
                 val rawMarker = markerDetector.detectMarker(
                     lumaBytes = bufferCopy,
                     width = rawWidth,
                     height = rawHeight,
                     timestampMs = nowMs,
-                    roiPx = roiSnapshot
-                )
-
-                val normalizedRot = ((rotationDegrees % 360) + 360) % 360
-                val uprightWidth = if (normalizedRot == 90 || normalizedRot == 270) rawHeight else rawWidth
-                val uprightHeight = if (normalizedRot == 90 || normalizedRot == 270) rawWidth else rawHeight
+                    roiPx = rawRoi
+                ) ?: if (rawRoi != null) {
+                    // Fallback to full-frame detection if marker left the predicted thermal ROI crop
+                    markerDetector.detectMarker(
+                        lumaBytes = bufferCopy,
+                        width = rawWidth,
+                        height = rawHeight,
+                        timestampMs = nowMs,
+                        roiPx = null
+                    )
+                } else {
+                    null
+                }
 
                 val smoothedMarker = if (rawMarker != null) {
                     val uprightMarker = if (normalizedRot != 0) {
@@ -190,5 +210,34 @@ class CameraFrameAnalyzer(
             windowStartMs = nowMs
         }
         return currentFps
+    }
+
+    private fun mapUprightRoiToRaw(
+        uprightRoi: Rect,
+        rawWidth: Int,
+        rawHeight: Int,
+        rotationDegrees: Int
+    ): Rect {
+        return when (rotationDegrees) {
+            90 -> Rect(
+                uprightRoi.top.coerceIn(0, rawWidth),
+                (rawHeight - uprightRoi.right).coerceIn(0, rawHeight),
+                uprightRoi.bottom.coerceIn(0, rawWidth),
+                (rawHeight - uprightRoi.left).coerceIn(0, rawHeight)
+            )
+            180 -> Rect(
+                (rawWidth - uprightRoi.right).coerceIn(0, rawWidth),
+                (rawHeight - uprightRoi.bottom).coerceIn(0, rawHeight),
+                (rawWidth - uprightRoi.left).coerceIn(0, rawWidth),
+                (rawHeight - uprightRoi.top).coerceIn(0, rawHeight)
+            )
+            270 -> Rect(
+                (rawWidth - uprightRoi.bottom).coerceIn(0, rawWidth),
+                uprightRoi.left.coerceIn(0, rawHeight),
+                (rawWidth - uprightRoi.top).coerceIn(0, rawWidth),
+                uprightRoi.right.coerceIn(0, rawHeight)
+            )
+            else -> uprightRoi
+        }
     }
 }

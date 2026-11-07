@@ -165,15 +165,15 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T045 [P] [US5] Write unit tests for 300 ms optical loss cutoff (`NAVIGATING` $\to$ `TRACKING_LOST` + `PWM=[0,0]`), $\le 3.0\text{ s}$ pose recovery (`TRACKING_LOST` $\to$ `NAVIGATING`), $> 3.0\text{ s}$ escalation (`TRACKING_LOST` $\to$ `EMERGENCY_STOP`), and out-of-bounds immediate stop in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/control/OpticalWatchdogTest.kt`
-- [ ] T046 [P] [US5] Write unit tests for thermal state mitigation (`THERMAL_STATUS_SEVERE` / `THERMAL_STATUS_CRITICAL` triggering 720p downscale, ROI crop around last known robot pose, and 15 FPS frame throttle) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManagerTest.kt`
+- [X] T045 [P] [US5] Write unit tests for 300 ms optical loss cutoff (`NAVIGATING` $\to$ `TRACKING_LOST` + `PWM=[0,0]`), $\le 3.0\text{ s}$ pose recovery (`TRACKING_LOST` $\to$ `NAVIGATING`), $> 3.0\text{ s}$ escalation (`TRACKING_LOST` $\to$ `EMERGENCY_STOP`), and out-of-bounds immediate stop in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/control/OpticalWatchdogTest.kt`
+- [X] T046 [P] [US5] Write unit tests for thermal state mitigation (`THERMAL_STATUS_SEVERE` / `THERMAL_STATUS_CRITICAL` triggering 720p downscale, ROI crop around last known robot pose, and 15 FPS frame throttle) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManagerTest.kt`
 
 ### Implementation for User Story 5
 
-- [ ] T047 [US5] Implement `OpticalWatchdog` evaluating frame age against the 300 ms loss threshold, 3,000 ms escalation timeout, and `RobotPose.isWithinBounds` normalized $[0.0, 1.0] \times [0.0, 1.0]$ boundary check in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/OpticalWatchdog.kt`
-- [ ] T048 [US5] Implement `ThermalAdaptationManager` registering `PowerManager.OnThermalStatusChangedListener` (API 29+), computing dynamic ROI/FPS/resolution policy, and releasing CPU wake locks on activity pause/stop in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManager.kt`
-- [ ] T049 [US5] Integrate `OpticalWatchdog` and `ThermalAdaptationManager` into `ClosedLoopNavigationCoordinator`, `CameraFrameAnalyzer`, and `ControllerViewModel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/ClosedLoopNavigationCoordinator.kt`, `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`, and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [ ] T050 [US5] Add `TRACKING_LOST` recovery countdown banner, out-of-bounds fault alert, and thermal throttling badge to `TelemetryHudPanel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T047 [US5] Implement `OpticalWatchdog` evaluating frame age against the 300 ms loss threshold, 3,000 ms escalation timeout, and `RobotPose.isWithinBounds` normalized $[0.0, 1.0] \times [0.0, 1.0]$ boundary check in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/OpticalWatchdog.kt`
+- [X] T048 [US5] Implement `ThermalAdaptationManager` registering `PowerManager.OnThermalStatusChangedListener` (API 29+), computing dynamic ROI/FPS/resolution policy, and releasing CPU wake locks on activity pause/stop in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManager.kt`
+- [X] T049 [US5] Integrate `OpticalWatchdog` and `ThermalAdaptationManager` into `ClosedLoopNavigationCoordinator`, `CameraFrameAnalyzer`, and `ControllerViewModel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/ClosedLoopNavigationCoordinator.kt`, `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`, and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T050 [US5] Add `TRACKING_LOST` recovery countdown banner, out-of-bounds fault alert, and thermal throttling badge to `TelemetryHudPanel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: All 5 User Stories are complete and hardened for real-world indoor operation
 

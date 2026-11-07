@@ -15,5 +15,7 @@ data class TelemetrySnapshot(
     val endToEndLatencyMs: Long = 0L,
     val isRecalibrating: Boolean = false,
     val thermalStatusLevel: Int = 0,
+    val trackingLostRemainingMs: Long = 0L,
+    val isOutOfBoundsFault: Boolean = false,
     val alertMessage: String? = null
 )
