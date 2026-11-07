@@ -33,8 +33,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android BLE GATT implementation of [BleTransportDriver] running on a dedicated single-thread
- * I/O context per Constitution Principle II. Handles Apitor Robot J authorization handshake
- * and service discovery.
+ * I/O context per Constitution Principle II. Handles Apitor Robot J authorization handshake,
+ * service discovery, and physical dual-port (`M1 = 0x06`, `M2 = 0x07`) motor actuation.
  */
 @SuppressLint("MissingPermission")
 class AndroidBleGattDriver(
@@ -69,7 +69,7 @@ class AndroidBleGattDriver(
         scope = bleScope,
         minIntervalMs = BleRateLimitedQueue.DEFAULT_MIN_INTERVAL_MS
     ) { payload ->
-        writeCharacteristicPayload(payload, preferNoResponse = true)
+        dispatchMotorPayloadToHardware(payload)
     }
 
     override suspend fun startScanAndConnect(timeoutMs: Long): Boolean {
@@ -366,6 +366,49 @@ class AndroidBleGattDriver(
             Log.d(TAG, "onCharacteristicWrite: uuid=${characteristic.uuid} status=$status")
             charWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
+    }
+
+    /**
+     * Translates the 5-byte internal [BlePacketSerializer] frame (`[0xAB, 0xCD, leftPwm, rightPwm, xor]`)
+     * into the physical Apitor Robot J motor port frames (`[0x55, 0xAA, 0x03, port, dir, speed(0..12)]`)
+     * and dispatches each frame sequentially onto GATT characteristic `0000f001-...`.
+     */
+    private suspend fun dispatchMotorPayloadToHardware(payload: ByteArray): Boolean {
+        val hardwareFrames = if (BlePacketSerializer.isValidFrame(payload)) {
+            val leftPwm = payload[2].toInt()
+            val rightPwm = payload[3].toInt()
+            BlePacketSerializer.serializeApitorHardwareFrames(MotorCommand(leftPwm, rightPwm))
+        } else {
+            listOf(payload)
+        }
+
+        var allSucceeded = true
+        for ((index, frame) in hardwareFrames.withIndex()) {
+            val hex = frame.joinToString(" ") { "%02X".format(it) }
+            val writeWait = CompletableDeferred<Boolean>()
+            charWriteDeferred = writeWait
+
+            var sent = writeCharacteristicPayload(frame, preferNoResponse = true)
+            if (!sent) {
+                // Retry once after a short backoff if Android GATT client was still busy
+                delay(12L)
+                sent = writeCharacteristicPayload(frame, preferNoResponse = true)
+            }
+
+            Log.d(TAG, "Dispatched Apitor frame (${index + 1}/${hardwareFrames.size}): [$hex] sent=$sent")
+            if (sent) {
+                // Wait briefly for Android's internal GATT client lock to release before sending M2
+                withTimeoutOrNull(35L) {
+                    writeWait.await()
+                }
+                if (index < hardwareFrames.size - 1) {
+                    delay(8L)
+                }
+            } else {
+                allSucceeded = false
+            }
+        }
+        return allSucceeded
     }
 
     @Suppress("DEPRECATION")

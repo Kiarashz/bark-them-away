@@ -59,4 +59,39 @@ class BlePacketSerializerTest {
         val corruptedHeader = byteArrayOf(0x00, 0xCD.toByte(), 0x00, 0x00, 0x66)
         assertFalse(BlePacketSerializer.isValidFrame(corruptedHeader))
     }
+
+    @Test
+    fun `physical Apitor Robot J hardware frames match 0x55 0xAA 0x03 M1 M2 and STOP_ALL protocol`() {
+        // 1. Full Stop [0, 0] -> single STOP_ALL (0x10) frame [0x55, 0xAA, 0x03, 0x10, 0x00, 0x00]
+        val stopFrames = BlePacketSerializer.serializeApitorHardwareFrames(MotorCommand(0, 0))
+        assertEquals(1, stopFrames.size)
+        assertArrayEquals(
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x10, 0x00, 0x00),
+            stopFrames[0]
+        )
+
+        // 2. Full Forward [+100, +100] -> M1 FORWARD (0x01) speed 12, M2 BACKWARD (0x02) speed 12
+        val forwardFrames = BlePacketSerializer.serializeApitorHardwareFrames(MotorCommand(100, 100))
+        assertEquals(2, forwardFrames.size)
+        assertArrayEquals(
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x06, 0x01, 0x0C),
+            forwardFrames[0]
+        )
+        assertArrayEquals(
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x02, 0x0C),
+            forwardFrames[1]
+        )
+
+        // 3. Pivot Left [-50, +50] -> M1 BACKWARD (0x02) speed 6, M2 BACKWARD (0x02) speed 6
+        val pivotLeftFrames = BlePacketSerializer.serializeApitorHardwareFrames(MotorCommand(-50, 50))
+        assertEquals(2, pivotLeftFrames.size)
+        assertArrayEquals(
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x06, 0x02, 0x06),
+            pivotLeftFrames[0]
+        )
+        assertArrayEquals(
+            byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x02, 0x06),
+            pivotLeftFrames[1]
+        )
+    }
 }
