@@ -183,9 +183,9 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 **Purpose**: Release optimization rules, full unit test verification, and debug APK compilation gate
 
-- [ ] T051 [P] Add R8/ProGuard keep rules for OpenCV native JNI bindings in `app/src/main/keepRules/rules.keep`
-- [ ] T052 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all 9 unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
-- [ ] T053 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/001-vision-guided-robot-nav/quickstart.md`
+- [X] T051 [P] Add R8/ProGuard keep rules for OpenCV native JNI bindings in `app/src/main/keepRules/rules.keep`
+- [X] T052 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all 9 unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T053 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/001-vision-guided-robot-nav/quickstart.md`
 
 ---
 

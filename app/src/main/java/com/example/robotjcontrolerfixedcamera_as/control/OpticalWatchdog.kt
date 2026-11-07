@@ -72,7 +72,7 @@ class OpticalWatchdog(
             (nowMs - latestPose.timestampMs) <= trackingLossThresholdMs
 
         // 1. Out-of-bounds immediate E-Stop check on any fresh pose
-        if (isPoseFresh && latestPose != null && !latestPose.isWithinBounds) {
+        if (isPoseFresh && !latestPose.isWithinBounds) {
             stateMachine.onOutOfBoundsDetected()
             reset()
             return WatchdogDecision(
