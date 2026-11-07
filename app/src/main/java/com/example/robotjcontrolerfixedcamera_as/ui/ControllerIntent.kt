@@ -2,14 +2,11 @@ package com.example.robotjcontrolerfixedcamera_as.ui
 
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
 
-enum class WaypointSelectionMode {
-    NONE,
-    POINT_A,
-    POINT_B
-}
-
 /**
  * Strongly-typed operator UI intents dispatched from Jetpack Compose to ControllerViewModel.
+ * In feature 002-single-destination-waypoint, manual waypoint mode buttons ("Set Point A",
+ * "Set Point B", "START NAV", "RESET") are removed: once BLE connects, any camera preview tap
+ * outside calibration mode dispatches [ScreenTappedForWaypoint] to set Point B and drive immediately.
  */
 sealed interface ControllerIntent {
     data object ConnectBleClicked : ControllerIntent
@@ -22,11 +19,7 @@ sealed interface ControllerIntent {
         val floorHeightMeters: Double = 1.5
     ) : ControllerIntent
     data object ResetCalibrationClicked : ControllerIntent
-    data class SetWaypointModeSelected(val mode: WaypointSelectionMode) : ControllerIntent
     data class ScreenTappedForWaypoint(val tapPointPx: Point2D) : ControllerIntent
-    data object StartNavigationClicked : ControllerIntent
-    data object PauseNavigationClicked : ControllerIntent
-    data object ResetNavigationClicked : ControllerIntent
     data object EmergencyStopClicked : ControllerIntent
     data object AcknowledgeEmergencyStopClicked : ControllerIntent
 }
