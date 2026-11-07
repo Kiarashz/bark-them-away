@@ -43,7 +43,8 @@ import kotlin.math.abs
 /**
  * Main screen hosting the live overhead CameraX PreviewView (4:3 sensor aspect ratio with
  * ultra-wide 0.5x zoom above the HUD panel so the entire room and floor under the camera are visible),
- * interactive 4-point floor homography, Waypoints A/B & ArUco pose CameraOverlayCanvas, and TelemetryHudPanel.
+ * interactive 4-point floor homography, direct tap-to-drive Point B selection & ArUco pose
+ * CameraOverlayCanvas, and TelemetryHudPanel.
  */
 @Composable
 fun ControllerScreen(
@@ -57,7 +58,6 @@ fun ControllerScreen(
     val calibration by viewModel.calibration.collectAsState()
     val editingCornersPx by viewModel.editingCornersPx.collectAsState()
     val waypoints by viewModel.waypoints.collectAsState()
-    val waypointSelectionMode by viewModel.waypointSelectionMode.collectAsState()
     val thermalPolicy by viewModel.thermalPolicy.collectAsState()
     var activeZoomRatio by remember { mutableFloatStateOf(DEFAULT_ULTRA_WIDE_ZOOM_RATIO) }
 
@@ -142,9 +142,6 @@ fun ControllerScreen(
                         imageAnalysis
                     )
 
-                    // Request widest hardware zoom immediately via linearZoom(0f) AND observe
-                    // zoomState LiveData so that once Camera2 session reports the ultra-wide range
-                    // (e.g., minZoomRatio = 0.556f on Pixel 7 Pro for .5x), it locks onto ultra-wide.
                     camera.cameraControl.setLinearZoom(0f)
                     camera.cameraInfo.zoomState.observe(lifecycleOwner) { state ->
                         if (state != null) {
@@ -214,7 +211,6 @@ fun ControllerScreen(
                         },
                         inverseMatrixH = calibration.inverseMatrixH,
                         waypoints = waypoints,
-                        waypointSelectionMode = waypointSelectionMode,
                         isRecalibrating = telemetry.isRecalibrating,
                         floorWidthMeters = calibration.floorWidthMeters,
                         floorHeightMeters = calibration.floorHeightMeters,
@@ -268,7 +264,6 @@ fun ControllerScreen(
             TelemetryHudPanel(
                 telemetry = telemetry,
                 waypoints = waypoints,
-                waypointSelectionMode = waypointSelectionMode,
                 floorWidthMeters = calibration.floorWidthMeters,
                 floorHeightMeters = calibration.floorHeightMeters,
                 onIntent = viewModel::onIntent,

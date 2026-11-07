@@ -224,4 +224,45 @@ class SystemStateMachineTest {
         assertTrue(stateMachine.onGattDisconnected())
         assertEquals(SystemState.DISCONNECTED, stateMachine.state.value)
     }
+
+    @Test
+    fun `direct tap-to-drive supports retargeting from ARRIVED and mid-transit NAVIGATING`() {
+        stateMachine.onConnectRequested(bleEnabled = true)
+        stateMachine.onGattReady(isCalibratedAndWaypointsValid = true)
+        assertEquals(SystemState.READY_CALIBRATED, stateMachine.state.value)
+
+        // First tap starts navigation from READY_CALIBRATED
+        assertTrue(
+            stateMachine.onStartNavigationRequested(
+                isHomographyValid = true,
+                areWaypointsInBounds = true,
+                isPoseVisible = true
+            )
+        )
+        assertEquals(SystemState.NAVIGATING, stateMachine.state.value)
+
+        // Mid-transit tap while already NAVIGATING keeps state in NAVIGATING
+        assertTrue(
+            stateMachine.onStartNavigationRequested(
+                isHomographyValid = true,
+                areWaypointsInBounds = true,
+                isPoseVisible = true
+            )
+        )
+        assertEquals(SystemState.NAVIGATING, stateMachine.state.value)
+
+        // Reach target -> ARRIVED
+        assertTrue(stateMachine.onTargetReached(consecutiveTicksAtTarget = 3))
+        assertEquals(SystemState.ARRIVED, stateMachine.state.value)
+
+        // Subsequent tap directly from ARRIVED transitions back to NAVIGATING
+        assertTrue(
+            stateMachine.onStartNavigationRequested(
+                isHomographyValid = true,
+                areWaypointsInBounds = true,
+                isPoseVisible = true
+            )
+        )
+        assertEquals(SystemState.NAVIGATING, stateMachine.state.value)
+    }
 }

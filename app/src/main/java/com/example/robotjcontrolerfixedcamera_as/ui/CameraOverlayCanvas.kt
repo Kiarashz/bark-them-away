@@ -34,13 +34,20 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-02, FR-UI-03, FR-UI-04).
+ * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-02, FR-UI-03, FR-UI-04,
+ * and feature 002-single-destination-waypoint FR-003 / FR-007 / FR-009).
+ *
  * Displays:
  * 1. The 4-point floor homography calibration quadrilateral and draggable corner handles (P0..P3).
- * 2. Green Point A origin marker, Red Point B target marker with perspective-projected tolerance radius ring,
- *    planned baseline segment A -> B, and live Robot -> Point B path vector line.
+ * 2. Red Point B target marker with perspective-projected tolerance radius ring, implied baseline
+ *    segment A -> B, and live Robot -> Point B path vector line.
  * 3. The detected ArUco marker bounding box, corner indices, tag ID + metric floor coordinates label,
  *    centroid indicator, and forward heading vector arrow.
+ *
+ * Touch Gesture Routing:
+ * - When [isRecalibrating] is true, exclusively attaches 4-corner drag gestures ([detectDragGestures]).
+ * - When [isRecalibrating] is false, continuously listens for single taps ([detectTapGestures]) so any
+ *   tap on the camera preview directly sets Point B and commands navigation.
  */
 @Composable
 fun CameraOverlayCanvas(
@@ -52,7 +59,6 @@ fun CameraOverlayCanvas(
     calibrationCornersPx: List<Point2D> = emptyList(),
     inverseMatrixH: DoubleArray? = null,
     waypoints: NavigationWaypoints = NavigationWaypoints(),
-    waypointSelectionMode: WaypointSelectionMode = WaypointSelectionMode.NONE,
     isRecalibrating: Boolean = false,
     floorWidthMeters: Double = 2.0,
     floorHeightMeters: Double = 1.5,
@@ -148,8 +154,8 @@ fun CameraOverlayCanvas(
                 )
             }
         }
-        waypointSelectionMode != WaypointSelectionMode.NONE && onScreenTappedForWaypoint != null -> {
-            Modifier.pointerInput(waypointSelectionMode) {
+        !isRecalibrating && onScreenTappedForWaypoint != null -> {
+            Modifier.pointerInput(isRecalibrating) {
                 detectTapGestures { tapOffset ->
                     val callback = currentOnTapWaypoint
                     if (callback != null && size.width > 0 && size.height > 0) {
@@ -204,33 +210,17 @@ fun CameraOverlayCanvas(
             }
 
             if (isRecalibrating) {
-                // Highlight floor zone fill during interactive calibration
                 drawPath(
                     path = quadPath,
                     color = if (isConvex) Color(0x2200E5FF) else Color(0x33FF5252),
                     style = Fill
                 )
-                // Draw perspective interior grid lines (2x2 subdivisions)
                 drawPerspectiveGrid(quadOffsets, Color(0x5500E5FF))
-            } else if (waypointSelectionMode != WaypointSelectionMode.NONE) {
-                // Subtle tint when waiting for operator to tap Point A or Point B
-                val tapTint = if (waypointSelectionMode == WaypointSelectionMode.POINT_A) {
-                    Color(0x1800E676)
-                } else {
-                    Color(0x18FF5252)
-                }
-                drawPath(
-                    path = quadPath,
-                    color = tapTint,
-                    style = Fill
-                )
             }
 
             val quadStrokeColor = when {
                 !isConvex -> Color(0xFFFF5252)
                 isRecalibrating -> Color(0xFF00E5FF)
-                waypointSelectionMode == WaypointSelectionMode.POINT_A -> Color(0xCC00E676)
-                waypointSelectionMode == WaypointSelectionMode.POINT_B -> Color(0xCCFF5252)
                 else -> Color(0x9900B8D4)
             }
 
@@ -238,7 +228,7 @@ fun CameraOverlayCanvas(
                 path = quadPath,
                 color = quadStrokeColor,
                 style = Stroke(
-                    width = if (isRecalibrating || waypointSelectionMode != WaypointSelectionMode.NONE) 5f else 3f,
+                    width = if (isRecalibrating) 5f else 3f,
                     pathEffect = if (isRecalibrating) {
                         PathEffect.dashPathEffect(floatArrayOf(18f, 10f), 0f)
                     } else {
@@ -264,7 +254,6 @@ fun CameraOverlayCanvas(
                     } else {
                         Color(0xFF00E5FF)
                     }
-                    // Outer touch target ring
                     drawCircle(
                         color = handleColor.copy(alpha = 0.35f),
                         radius = if (isDraggingThis) 36f else 28f,
@@ -276,7 +265,6 @@ fun CameraOverlayCanvas(
                         center = cornerOffset,
                         style = Stroke(width = 4f)
                     )
-                    // Inner center point
                     drawCircle(
                         color = Color.White,
                         radius = 8f,
@@ -301,7 +289,7 @@ fun CameraOverlayCanvas(
             }
         }
 
-        // 2. Draw Waypoint A (Origin), Waypoint B (Target with Tolerance Circle), and Path Vectors (FR-UI-04)
+        // 2. Draw Implied Baseline Segment, Live Robot -> Point B Vector, and Red Point B Target Reticle (FR-007)
         val invH = inverseMatrixH
         if (invH != null && invH.size == 9) {
             val pointA = waypoints.pointAMeters
@@ -314,7 +302,7 @@ fun CameraOverlayCanvas(
                 mapPoint(HomographyMath.floorToImage(ptMeters, invH))
             }
 
-            // Draw planned baseline reference segment A -> B
+            // Draw implied reference segment A -> B
             if (pointAOffset != null && pointBOffset != null) {
                 drawLine(
                     color = Color(0x77FFFFFF),
@@ -339,33 +327,7 @@ fun CameraOverlayCanvas(
                 )
             }
 
-            // Draw Green Point A Marker
-            if (pointA != null && pointAOffset != null) {
-                drawCircle(
-                    color = Color(0x4400E676),
-                    radius = 22f,
-                    center = pointAOffset
-                )
-                drawCircle(
-                    color = Color(0xFF00E676),
-                    radius = 12f,
-                    center = pointAOffset
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = 4f,
-                    center = pointAOffset
-                )
-                val aLabel = "A (%.2f, %.2fm)".format(pointA.x, pointA.y)
-                drawContext.canvas.nativeCanvas.drawText(
-                    aLabel,
-                    (pointAOffset.x + 16f).coerceIn(8f, (size.width - 210f).coerceAtLeast(8f)),
-                    (pointAOffset.y - 14f).coerceIn(28f, (size.height - 12f).coerceAtLeast(28f)),
-                    waypointLabelPaint
-                )
-            }
-
-            // Draw Red Point B Marker with perspective-projected arrival tolerance circle (R_target)
+            // Draw Red Point B Marker with perspective-projected arrival tolerance circle (R_target = 0.10m)
             if (pointB != null && pointBOffset != null) {
                 val tolRadiusMeters = waypoints.toleranceRadiusMeters
                 val toleranceRingPath = Path()
@@ -434,7 +396,6 @@ fun CameraOverlayCanvas(
                     style = Stroke(width = 6f)
                 )
 
-                // Highlight top edge (c0 -> c1) to indicate marker orientation edge
                 drawLine(
                     color = Color(0xFF00E5FF),
                     start = mappedCorners[0],
@@ -508,14 +469,12 @@ private fun DrawScope.drawPerspectiveGrid(
 
     for (step in 1..2) {
         val t = step / 3f
-        // Top to bottom interpolated line
         drawLine(
             color = color,
             start = lerp(p0, p1, t),
             end = lerp(p3, p2, t),
             strokeWidth = 2f
         )
-        // Left to right interpolated line
         drawLine(
             color = color,
             start = lerp(p0, p3, t),

@@ -1,7 +1,6 @@
 package com.example.robotjcontrolerfixedcamera_as.ui
 
 import android.os.PowerManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,10 +37,13 @@ import kotlin.math.roundToInt
 
 /**
  * Telemetry HUD panel and action controls including BLE status, on-demand Floor Calibration
- * toolbar controls (FR-HOM-02 / FR-014), Waypoint A/B setup & Autonomous Navigation controls
- * (Set Point A, Set Point B, START NAV, PAUSE, RESET), ground pose & PID error telemetry
+ * toolbar controls (FR-HOM-02 / FR-014), ground pose & PID error telemetry
  * (Position, Heading, Δθ, Cross-Track Error e(t), Distance to B, Motor L/R PWM, FPS, Latency),
  * manual drive diagnostic sliders, persistent red EMERGENCY STOP button, and E-Stop modal.
+ *
+ * Per feature 002-single-destination-waypoint (FR-001), "Set Point A", "Set Point B", "RESET",
+ * and "START NAV" buttons are removed: once BLE connects, tapping directly on the floor preview
+ * sets Point B and drives the robot there automatically.
  */
 @Composable
 fun TelemetryHudPanel(
@@ -49,7 +51,6 @@ fun TelemetryHudPanel(
     onIntent: (ControllerIntent) -> Unit,
     modifier: Modifier = Modifier,
     waypoints: NavigationWaypoints = NavigationWaypoints(),
-    waypointSelectionMode: WaypointSelectionMode = WaypointSelectionMode.NONE,
     floorWidthMeters: Double = 2.0,
     floorHeightMeters: Double = 1.5
 ) {
@@ -57,22 +58,8 @@ fun TelemetryHudPanel(
     var manualRightPwm by remember { mutableFloatStateOf(0f) }
 
     val canManualDrive = telemetry.systemState == SystemState.IDLE_UNSET ||
-        telemetry.systemState == SystemState.READY_CALIBRATED
-
-    val isNavigating = telemetry.systemState == SystemState.NAVIGATING ||
-        telemetry.systemState == SystemState.TRACKING_LOST
-
-    val hasCompleteWaypoints = waypoints.isCompleteWithinBounds(
-        floorWidthMeters = floorWidthMeters,
-        floorHeightMeters = floorHeightMeters
-    ) || (waypoints.pointBMeters != null && telemetry.robotPose?.isWithinBounds == true)
-
-    val canStartNav = !telemetry.isRecalibrating &&
-        (telemetry.systemState == SystemState.READY_CALIBRATED ||
-            telemetry.systemState == SystemState.IDLE_UNSET ||
-            telemetry.systemState == SystemState.ARRIVED) &&
-        hasCompleteWaypoints &&
-        telemetry.robotPose?.isWithinBounds == true
+        telemetry.systemState == SystemState.READY_CALIBRATED ||
+        telemetry.systemState == SystemState.ARRIVED
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -156,7 +143,14 @@ fun TelemetryHudPanel(
                 ) {
                     if (telemetry.isRecalibrating) {
                         Button(
-                            onClick = { onIntent(ControllerIntent.ConfirmCalibrationClicked()) },
+                            onClick = {
+                                onIntent(
+                                    ControllerIntent.ConfirmCalibrationClicked(
+                                        floorWidthMeters = floorWidthMeters,
+                                        floorHeightMeters = floorHeightMeters
+                                    )
+                                )
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00897B)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(30.dp)
@@ -212,106 +206,6 @@ fun TelemetryHudPanel(
                 }
             }
 
-            // Waypoint Setup & Autonomous Navigation Toolbar (FR-UI-06 / FR-019)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val isSettingA = waypointSelectionMode == WaypointSelectionMode.POINT_A
-                val isSettingB = waypointSelectionMode == WaypointSelectionMode.POINT_B
-
-                OutlinedButton(
-                    onClick = {
-                        onIntent(ControllerIntent.SetWaypointModeSelected(WaypointSelectionMode.POINT_A))
-                    },
-                    enabled = !isNavigating,
-                    border = BorderStroke(
-                        width = if (isSettingA) 2.dp else 1.dp,
-                        color = if (isSettingA) Color(0xFF00E676) else Color(0x8800E676)
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isSettingA) Color(0x3300E676) else Color.Transparent
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(30.dp)
-                ) {
-                    val labelA = waypoints.pointAMeters?.let {
-                        "A:(%.1f,%.1f)".format(it.x, it.y)
-                    } ?: "Set Point A"
-                    Text(labelA, color = Color(0xFF81C784), fontSize = 10.sp, maxLines = 1)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        onIntent(ControllerIntent.SetWaypointModeSelected(WaypointSelectionMode.POINT_B))
-                    },
-                    enabled = !isNavigating,
-                    border = BorderStroke(
-                        width = if (isSettingB) 2.dp else 1.dp,
-                        color = if (isSettingB) Color(0xFFFF5252) else Color(0x88FF5252)
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isSettingB) Color(0x33FF5252) else Color.Transparent
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(30.dp)
-                ) {
-                    val labelB = waypoints.pointBMeters?.let {
-                        "B:(%.1f,%.1f)".format(it.x, it.y)
-                    } ?: "Set Point B"
-                    Text(labelB, color = Color(0xFFFF8A80), fontSize = 10.sp, maxLines = 1)
-                }
-
-                if (isNavigating) {
-                    Button(
-                        onClick = { onIntent(ControllerIntent.PauseNavigationClicked) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF57C00)),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp)
-                    ) {
-                        Text("PAUSE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            manualLeftPwm = 0f
-                            manualRightPwm = 0f
-                            onIntent(ControllerIntent.StartNavigationClicked)
-                        },
-                        enabled = canStartNav,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2E7D32),
-                            disabledContainerColor = Color(0xFF2C2C2C)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp)
-                    ) {
-                        Text("START NAV", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        manualLeftPwm = 0f
-                        manualRightPwm = 0f
-                        onIntent(ControllerIntent.ResetNavigationClicked)
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(30.dp)
-                ) {
-                    Text("RESET", color = Color.LightGray, fontSize = 10.sp)
-                }
-            }
-
             // Ground Pose & Navigation Telemetry Indicators (FR-UI-05 / FR-019)
             Column(
                 modifier = Modifier
@@ -353,9 +247,16 @@ fun TelemetryHudPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val distText = telemetry.distanceToTargetMeters?.let {
-                        "Dist to B: %.2fm".format(it)
-                    } ?: "Dist to B: --m"
+                    val targetB = waypoints.pointBMeters
+                    val distText = if (targetB != null && telemetry.distanceToTargetMeters != null) {
+                        "B:(%.2f,%.2fm) • Dist:%.2fm".format(
+                            targetB.x,
+                            targetB.y,
+                            telemetry.distanceToTargetMeters
+                        )
+                    } else {
+                        "B: Tap floor to set destination"
+                    }
                     Text(
                         text = distText,
                         color = if (telemetry.systemState == SystemState.ARRIVED) {

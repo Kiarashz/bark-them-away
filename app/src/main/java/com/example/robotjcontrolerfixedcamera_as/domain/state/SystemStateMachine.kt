@@ -78,7 +78,13 @@ class SystemStateMachine(
         areWaypointsInBounds: Boolean,
         isPoseVisible: Boolean
     ): Boolean {
-        if (_state.value != SystemState.READY_CALIBRATED) return false
+        val current = _state.value
+        if (current != SystemState.READY_CALIBRATED &&
+            current != SystemState.ARRIVED &&
+            current != SystemState.NAVIGATING
+        ) {
+            return false
+        }
         if (!isHomographyValid || !areWaypointsInBounds || !isPoseVisible) return false
         _state.value = SystemState.NAVIGATING
         return true
