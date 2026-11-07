@@ -1,5 +1,6 @@
 package com.example.robotjcontrolerfixedcamera_as.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,26 +30,48 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
 import kotlin.math.roundToInt
 
 /**
  * Telemetry HUD panel and action controls including BLE status, on-demand Floor Calibration
- * toolbar controls (FR-HOM-02 / FR-014), ground pose telemetry, motor L/R PWM outputs,
+ * toolbar controls (FR-HOM-02 / FR-014), Waypoint A/B setup & Autonomous Navigation controls
+ * (Set Point A, Set Point B, START NAV, PAUSE, RESET), ground pose & PID error telemetry
+ * (Position, Heading, Δθ, Cross-Track Error e(t), Distance to B, Motor L/R PWM, FPS, Latency),
  * manual drive diagnostic sliders, persistent red EMERGENCY STOP button, and E-Stop modal.
  */
 @Composable
 fun TelemetryHudPanel(
     telemetry: TelemetrySnapshot,
     onIntent: (ControllerIntent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    waypoints: NavigationWaypoints = NavigationWaypoints(),
+    waypointSelectionMode: WaypointSelectionMode = WaypointSelectionMode.NONE,
+    floorWidthMeters: Double = 2.0,
+    floorHeightMeters: Double = 1.5
 ) {
     var manualLeftPwm by remember { mutableFloatStateOf(0f) }
     var manualRightPwm by remember { mutableFloatStateOf(0f) }
 
     val canManualDrive = telemetry.systemState == SystemState.IDLE_UNSET ||
         telemetry.systemState == SystemState.READY_CALIBRATED
+
+    val isNavigating = telemetry.systemState == SystemState.NAVIGATING ||
+        telemetry.systemState == SystemState.TRACKING_LOST
+
+    val hasCompleteWaypoints = waypoints.isCompleteWithinBounds(
+        floorWidthMeters = floorWidthMeters,
+        floorHeightMeters = floorHeightMeters
+    ) || (waypoints.pointBMeters != null && telemetry.robotPose?.isWithinBounds == true)
+
+    val canStartNav = !telemetry.isRecalibrating &&
+        (telemetry.systemState == SystemState.READY_CALIBRATED ||
+            telemetry.systemState == SystemState.IDLE_UNSET ||
+            telemetry.systemState == SystemState.ARRIVED) &&
+        hasCompleteWaypoints &&
+        telemetry.robotPose?.isWithinBounds == true
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -70,7 +93,7 @@ fun TelemetryHudPanel(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp),
+                    .height(40.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFD32F2F),
                     contentColor = Color.White
@@ -79,7 +102,7 @@ fun TelemetryHudPanel(
             ) {
                 Text(
                     text = "EMERGENCY STOP (E-STOP)",
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -113,14 +136,14 @@ fun TelemetryHudPanel(
                             onClick = { onIntent(ControllerIntent.ConfirmCalibrationClicked()) },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00897B)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text("Confirm Quad", fontSize = 11.sp)
                         }
                         OutlinedButton(
                             onClick = { onIntent(ControllerIntent.ResetCalibrationClicked) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text("Reset", color = Color.White, fontSize = 11.sp)
                         }
@@ -128,7 +151,7 @@ fun TelemetryHudPanel(
                         OutlinedButton(
                             onClick = { onIntent(ControllerIntent.ToggleRecalibrateClicked) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text("Recalibrate Floor", color = Color(0xFF80DEEA), fontSize = 11.sp)
                         }
@@ -138,7 +161,7 @@ fun TelemetryHudPanel(
                         Button(
                             onClick = { onIntent(ControllerIntent.ConnectBleClicked) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text("Connect BLE", fontSize = 11.sp)
                         }
@@ -146,7 +169,7 @@ fun TelemetryHudPanel(
                         OutlinedButton(
                             onClick = { onIntent(ControllerIntent.DisconnectBleClicked) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text("Cancel...", color = Color.White, fontSize = 11.sp)
                         }
@@ -158,7 +181,7 @@ fun TelemetryHudPanel(
                                 onIntent(ControllerIntent.DisconnectBleClicked)
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text("Disconnect", color = Color.White, fontSize = 11.sp)
                         }
@@ -166,37 +189,171 @@ fun TelemetryHudPanel(
                 }
             }
 
-            // Ground Pose & Telemetry Indicators Row
+            // Waypoint Setup & Autonomous Navigation Toolbar (FR-UI-06 / FR-019)
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val isSettingA = waypointSelectionMode == WaypointSelectionMode.POINT_A
+                val isSettingB = waypointSelectionMode == WaypointSelectionMode.POINT_B
+
+                OutlinedButton(
+                    onClick = {
+                        onIntent(ControllerIntent.SetWaypointModeSelected(WaypointSelectionMode.POINT_A))
+                    },
+                    enabled = !isNavigating,
+                    border = BorderStroke(
+                        width = if (isSettingA) 2.dp else 1.dp,
+                        color = if (isSettingA) Color(0xFF00E676) else Color(0x8800E676)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isSettingA) Color(0x3300E676) else Color.Transparent
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                ) {
+                    val labelA = waypoints.pointAMeters?.let {
+                        "A:(%.1f,%.1f)".format(it.x, it.y)
+                    } ?: "Set Point A"
+                    Text(labelA, color = Color(0xFF81C784), fontSize = 10.sp, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onIntent(ControllerIntent.SetWaypointModeSelected(WaypointSelectionMode.POINT_B))
+                    },
+                    enabled = !isNavigating,
+                    border = BorderStroke(
+                        width = if (isSettingB) 2.dp else 1.dp,
+                        color = if (isSettingB) Color(0xFFFF5252) else Color(0x88FF5252)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isSettingB) Color(0x33FF5252) else Color.Transparent
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                ) {
+                    val labelB = waypoints.pointBMeters?.let {
+                        "B:(%.1f,%.1f)".format(it.x, it.y)
+                    } ?: "Set Point B"
+                    Text(labelB, color = Color(0xFFFF8A80), fontSize = 10.sp, maxLines = 1)
+                }
+
+                if (isNavigating) {
+                    Button(
+                        onClick = { onIntent(ControllerIntent.PauseNavigationClicked) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF57C00)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                    ) {
+                        Text("PAUSE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            manualLeftPwm = 0f
+                            manualRightPwm = 0f
+                            onIntent(ControllerIntent.StartNavigationClicked)
+                        },
+                        enabled = canStartNav,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF2E7D32),
+                            disabledContainerColor = Color(0xFF2C2C2C)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                    ) {
+                        Text("START NAV", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        manualLeftPwm = 0f
+                        manualRightPwm = 0f
+                        onIntent(ControllerIntent.ResetNavigationClicked)
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(30.dp)
+                ) {
+                    Text("RESET", color = Color.LightGray, fontSize = 10.sp)
+                }
+            }
+
+            // Ground Pose & Navigation Telemetry Indicators (FR-UI-05 / FR-019)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val pose = telemetry.robotPose
-                val posText = if (pose != null) {
-                    val headingDeg = Math.toDegrees(pose.headingRadFloor)
-                    "Pos:(%.2f,%.2fm) θ:%.0f°".format(
-                        pose.positionMeters.x,
-                        pose.positionMeters.y,
-                        headingDeg
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val pose = telemetry.robotPose
+                    val posText = if (pose != null) {
+                        val headingDeg = Math.toDegrees(pose.headingRadFloor)
+                        "Pos:(%.2f,%.2fm) θ:%.0f°".format(
+                            pose.positionMeters.x,
+                            pose.positionMeters.y,
+                            headingDeg
+                        )
+                    } else {
+                        "Pos:(--,--) θ:--°"
+                    }
+                    Text(text = posText, color = Color.LightGray, fontSize = 11.sp)
+                    Text(
+                        text = "PWM L/R: ${telemetry.lastMotorCommand.leftPwm}/${telemetry.lastMotorCommand.rightPwm}",
+                        color = Color(0xFF64B5F6),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
                     )
-                } else {
-                    "Pos:(--,--) θ:--°"
+                    Text(
+                        text = "FPS:%.1f | %dms".format(telemetry.visionFps, telemetry.endToEndLatencyMs),
+                        color = Color.LightGray,
+                        fontSize = 11.sp
+                    )
                 }
-                Text(text = posText, color = Color.LightGray, fontSize = 11.sp)
-                Text(
-                    text = "PWM L/R: ${telemetry.lastMotorCommand.leftPwm}/${telemetry.lastMotorCommand.rightPwm}",
-                    color = Color(0xFF64B5F6),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp
-                )
-                Text(
-                    text = "FPS:%.1f | %dms".format(telemetry.visionFps, telemetry.endToEndLatencyMs),
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val distText = telemetry.distanceToTargetMeters?.let {
+                        "Dist to B: %.2fm".format(it)
+                    } ?: "Dist to B: --m"
+                    Text(
+                        text = distText,
+                        color = if (telemetry.systemState == SystemState.ARRIVED) {
+                            Color(0xFF00E676)
+                        } else {
+                            Color(0xFFFFEA00)
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Δθ: %+.1f°".format(telemetry.headingErrorDeg),
+                        color = Color.LightGray,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        text = "CTE e(t): %+.2fm".format(telemetry.crossTrackErrorMeters),
+                        color = Color.LightGray,
+                        fontSize = 11.sp
+                    )
+                }
             }
 
             // Manual Diagnostic Drive Sliders (Side-by-Side Compact Layout)
@@ -204,7 +361,7 @@ fun TelemetryHudPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF1A1A1A), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -225,7 +382,7 @@ fun TelemetryHudPanel(
                         },
                         enabled = canManualDrive,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(24.dp)
+                        modifier = Modifier.height(22.dp)
                     ) {
                         Text("Zero Motors", color = Color.White, fontSize = 10.sp)
                     }
@@ -251,7 +408,7 @@ fun TelemetryHudPanel(
                         enabled = canManualDrive,
                         modifier = Modifier
                             .weight(1f)
-                            .height(28.dp)
+                            .height(26.dp)
                     )
 
                     Slider(
@@ -269,7 +426,7 @@ fun TelemetryHudPanel(
                         enabled = canManualDrive,
                         modifier = Modifier
                             .weight(1f)
-                            .height(28.dp)
+                            .height(26.dp)
                     )
                 }
             }

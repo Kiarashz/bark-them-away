@@ -4,9 +4,12 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.robotjcontrolerfixedcamera_as.ble.BleTransportDriver
+import com.example.robotjcontrolerfixedcamera_as.control.ClosedLoopNavigationCoordinator
+import com.example.robotjcontrolerfixedcamera_as.control.PidMotionController
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import com.example.robotjcontrolerfixedcamera_as.domain.model.HomographyCalibration
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
+import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
 import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
@@ -24,15 +27,16 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates operator UI intents, SystemStateMachine transitions, BLE motor actuation,
- * live ArUco marker vision telemetry, 4-point floor homography projection, and real-time
- * TelemetrySnapshot updates.
+ * live ArUco marker vision telemetry, 4-point floor homography projection, waypoint setup,
+ * 20 Hz closed-loop PID navigation, and real-time TelemetrySnapshot updates.
  */
 class ControllerViewModel(
     private val bleDriver: BleTransportDriver,
     private val stateMachine: SystemStateMachine = SystemStateMachine(),
     private val calibrationRepository: CalibrationRepository = CalibrationRepository(),
     private val homographySolver: HomographySolver = HomographyMath,
-    private val groundPoseSmoother: PoseSmoother = PoseSmoother()
+    private val groundPoseSmoother: PoseSmoother = PoseSmoother(),
+    private val pidController: PidMotionController = PidMotionController()
 ) : ViewModel() {
 
     private val _telemetry = MutableStateFlow(TelemetrySnapshot())
@@ -52,7 +56,43 @@ class ControllerViewModel(
     private val _editingCornersPx = MutableStateFlow(_calibration.value.imageCornersPx)
     val editingCornersPx: StateFlow<List<Point2D>> = _editingCornersPx.asStateFlow()
 
+    private val _waypoints = MutableStateFlow(NavigationWaypoints())
+    val waypoints: StateFlow<NavigationWaypoints> = _waypoints.asStateFlow()
+
+    private val _waypointSelectionMode = MutableStateFlow(WaypointSelectionMode.NONE)
+    val waypointSelectionMode: StateFlow<WaypointSelectionMode> = _waypointSelectionMode.asStateFlow()
+
     private var hasInitializedDefaultFrameSize = calibrationRepository.hasSavedCalibration()
+    private var isHomographyCalibrated: Boolean = true
+
+    private val navigationCoordinator = ClosedLoopNavigationCoordinator(
+        scope = viewModelScope,
+        stateMachine = stateMachine,
+        bleDriver = bleDriver,
+        pidController = pidController,
+        onTickUpdate = { tickUpdate ->
+            _telemetry.update { current ->
+                current.copy(
+                    headingErrorDeg = tickUpdate.headingErrorDeg,
+                    crossTrackErrorMeters = tickUpdate.crossTrackErrorMeters,
+                    distanceToTargetMeters = tickUpdate.distanceToTargetMeters,
+                    lastMotorCommand = tickUpdate.motorCommand,
+                    endToEndLatencyMs = tickUpdate.endToEndLatencyMs,
+                    alertMessage = if (tickUpdate.isArrived) {
+                        "ARRIVED at Point B (within %.0f cm)!".format(
+                            _waypoints.value.toleranceRadiusMeters * 100.0
+                        )
+                    } else if (tickUpdate.isPivotingInPlace) {
+                        "Pivoting in place (|Δθ| = %.0f°) to align with Point B...".format(
+                            kotlin.math.abs(tickUpdate.headingErrorDeg)
+                        )
+                    } else {
+                        current.alertMessage
+                    }
+                )
+            }
+        }
+    )
 
     init {
         viewModelScope.launch {
@@ -70,6 +110,7 @@ class ControllerViewModel(
                     stateMachine.state.value != SystemState.DISCONNECTED &&
                     stateMachine.state.value != SystemState.EMERGENCY_STOP
                 ) {
+                    navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
                     stateMachine.onGattDisconnected()
                 }
                 _telemetry.update { current ->
@@ -85,7 +126,7 @@ class ControllerViewModel(
     /**
      * Receives real-time vision pipeline outputs from [com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer],
      * projects marker centroid and heading through the active 3x3 homography matrix H into ground coordinates,
-     * and applies circular/coordinate EMA smoothing.
+     * applies circular/coordinate EMA smoothing, and updates passive navigation error preview when idle/ready.
      */
     fun onVisionFrameProcessed(
         marker: DetectedMarker?,
@@ -136,11 +177,48 @@ class ControllerViewModel(
             )
         }
 
+        val activeWaypoints = _waypoints.value
+        val targetB = activeWaypoints.pointBMeters
+        val originA = activeWaypoints.pointAMeters
+        val isNavigating = stateMachine.state.value == SystemState.NAVIGATING
+
+        val previewDistance = if (!isNavigating && pose != null && targetB != null) {
+            pose.positionMeters.distanceTo(targetB)
+        } else if (targetB == null) {
+            null
+        } else {
+            _telemetry.value.distanceToTargetMeters
+        }
+
+        val previewHeadingErrorDeg = if (!isNavigating && pose != null && targetB != null) {
+            val desiredRad = pose.positionMeters.angleTo(targetB)
+            Math.toDegrees(PidMotionController.normalizeAngleRad(desiredRad - pose.headingRadFloor))
+        } else if (targetB == null) {
+            0.0
+        } else {
+            _telemetry.value.headingErrorDeg
+        }
+
+        val previewCrossTrackMeters = if (!isNavigating && pose != null && originA != null && targetB != null) {
+            PidMotionController.computeSignedCrossTrackError(pose.positionMeters, originA, targetB)
+        } else if (targetB == null) {
+            0.0
+        } else {
+            _telemetry.value.crossTrackErrorMeters
+        }
+
         _telemetry.update { current ->
             current.copy(
                 robotPose = pose,
+                headingErrorDeg = previewHeadingErrorDeg,
+                crossTrackErrorMeters = previewCrossTrackMeters,
+                distanceToTargetMeters = previewDistance,
                 visionFps = fps,
-                endToEndLatencyMs = marker?.detectionLatencyMs ?: current.endToEndLatencyMs
+                endToEndLatencyMs = if (!isNavigating) {
+                    marker?.detectionLatencyMs ?: current.endToEndLatencyMs
+                } else {
+                    current.endToEndLatencyMs
+                }
             )
         }
     }
@@ -160,11 +238,31 @@ class ControllerViewModel(
                 floorHeightMeters = intent.floorHeightMeters
             )
             ControllerIntent.ResetCalibrationClicked -> handleResetCalibration()
+            is ControllerIntent.SetWaypointModeSelected -> handleSetWaypointModeSelected(intent.mode)
+            is ControllerIntent.ScreenTappedForWaypoint -> handleScreenTappedForWaypoint(intent.tapPointPx)
+            ControllerIntent.StartNavigationClicked -> handleStartNavigation()
+            ControllerIntent.PauseNavigationClicked -> handlePauseNavigation()
+            ControllerIntent.ResetNavigationClicked -> handleResetNavigation()
             ControllerIntent.EmergencyStopClicked -> handleEmergencyStop()
             ControllerIntent.AcknowledgeEmergencyStopClicked -> handleAcknowledgeEmergencyStop()
-            else -> {
-                // Subsequent slice intents (Waypoint Navigation) wired in Slice 4-5
-            }
+        }
+    }
+
+    private fun areWaypointsValidForCurrentFloor(waypoints: NavigationWaypoints = _waypoints.value): Boolean {
+        val cal = _calibration.value
+        return isHomographyCalibrated && waypoints.isCompleteWithinBounds(
+            floorWidthMeters = cal.floorWidthMeters,
+            floorHeightMeters = cal.floorHeightMeters
+        )
+    }
+
+    private fun syncCalibrationAndWaypointReadiness() {
+        val currentState = stateMachine.state.value
+        if (currentState == SystemState.IDLE_UNSET || currentState == SystemState.READY_CALIBRATED) {
+            stateMachine.onCalibrationAndWaypointsConfirmed(
+                isHomographyValid = isHomographyCalibrated,
+                areWaypointsInBounds = areWaypointsValidForCurrentFloor()
+            )
         }
     }
 
@@ -175,7 +273,8 @@ class ControllerViewModel(
             val connected = bleDriver.startScanAndConnect(timeoutMs = 10_000L)
             if (connected) {
                 stateMachine.onGattReady(
-                    isCalibratedAndWaypointsValid = calibrationRepository.hasSavedCalibration()
+                    isCalibratedAndWaypointsValid = areWaypointsValidForCurrentFloor() ||
+                        calibrationRepository.hasSavedCalibration()
                 )
             } else {
                 stateMachine.onConnectionFailedOrTimeout()
@@ -191,6 +290,7 @@ class ControllerViewModel(
     }
 
     private fun handleDisconnectBle() {
+        navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
         bleDriver.disconnect()
         stateMachine.onGattDisconnected()
         _telemetry.update { current ->
@@ -224,16 +324,19 @@ class ControllerViewModel(
      */
     private fun handleToggleRecalibrate() {
         val currentState = stateMachine.state.value
-        if (currentState == SystemState.NAVIGATING) {
+        if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
+            navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
             stateMachine.onRecalibrateRequested()
             val stopCmd = MotorCommand.stop(SystemClock.elapsedRealtime())
-            bleDriver.enqueueMotorCommand(stopCmd)
             _telemetry.update { it.copy(lastMotorCommand = stopCmd) }
         } else if (currentState == SystemState.READY_CALIBRATED || currentState == SystemState.ARRIVED) {
             stateMachine.onRecalibrateRequested()
         }
 
         val enteringRecalibrate = !_telemetry.value.isRecalibrating
+        if (enteringRecalibrate) {
+            _waypointSelectionMode.value = WaypointSelectionMode.NONE
+        }
         _editingCornersPx.value = _calibration.value.imageCornersPx
         _telemetry.update { current ->
             current.copy(
@@ -289,9 +392,12 @@ class ControllerViewModel(
             )
             _calibration.value = savedCal
             _editingCornersPx.value = savedCal.imageCornersPx
+            isHomographyCalibrated = true
             groundPoseSmoother.reset()
 
-            if (stateMachine.state.value == SystemState.IDLE_UNSET) {
+            if (stateMachine.state.value == SystemState.IDLE_UNSET ||
+                stateMachine.state.value == SystemState.READY_CALIBRATED
+            ) {
                 stateMachine.onCalibrationAndWaypointsConfirmed(
                     isHomographyValid = true,
                     areWaypointsInBounds = true
@@ -335,7 +441,217 @@ class ControllerViewModel(
         }
     }
 
+    private fun handleSetWaypointModeSelected(mode: WaypointSelectionMode) {
+        if (_telemetry.value.isRecalibrating) {
+            _telemetry.update { it.copy(isRecalibrating = false) }
+        }
+        val toggledMode = if (_waypointSelectionMode.value == mode) {
+            WaypointSelectionMode.NONE
+        } else {
+            mode
+        }
+        _waypointSelectionMode.value = toggledMode
+
+        val prompt = when (toggledMode) {
+            WaypointSelectionMode.POINT_A ->
+                "Tap inside the calibrated floor quad on the camera preview to set Point A (Start)."
+            WaypointSelectionMode.POINT_B ->
+                "Tap inside the calibrated floor quad on the camera preview to set Point B (Target)."
+            WaypointSelectionMode.NONE -> null
+        }
+        _telemetry.update { current ->
+            current.copy(alertMessage = prompt)
+        }
+    }
+
+    private fun handleScreenTappedForWaypoint(tapPointPx: Point2D) {
+        val selectionMode = _waypointSelectionMode.value
+        if (selectionMode == WaypointSelectionMode.NONE || _telemetry.value.isRecalibrating) {
+            return
+        }
+
+        val activeCal = _calibration.value
+        val floorW = activeCal.floorWidthMeters
+        val floorH = activeCal.floorHeightMeters
+        val projectedMeters = homographySolver.imageToFloor(tapPointPx, activeCal.matrixH)
+
+        val isInsideFloorBounds = projectedMeters.x in 0.0..floorW &&
+            projectedMeters.y in 0.0..floorH
+
+        if (!isInsideFloorBounds) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Waypoint rejected: (%.2fm, %.2fm) is outside calibrated floor bounds [0..%.1fm, 0..%.1fm].".format(
+                        projectedMeters.x,
+                        projectedMeters.y,
+                        floorW,
+                        floorH
+                    )
+                )
+            }
+            return
+        }
+
+        val currentWaypoints = _waypoints.value
+        val updatedWaypoints = when (selectionMode) {
+            WaypointSelectionMode.POINT_A -> currentWaypoints.copy(pointAMeters = projectedMeters)
+            WaypointSelectionMode.POINT_B -> {
+                // If Point A has not been explicitly placed yet and the robot marker is currently visible
+                // inside bounds, automatically anchor Point A to the robot's current floor position.
+                val autoPointA = currentWaypoints.pointAMeters
+                    ?: _telemetry.value.robotPose?.takeIf { it.isWithinBounds }?.positionMeters
+                currentWaypoints.copy(
+                    pointAMeters = autoPointA,
+                    pointBMeters = projectedMeters
+                )
+            }
+            WaypointSelectionMode.NONE -> currentWaypoints
+        }
+
+        _waypoints.value = updatedWaypoints
+        _waypointSelectionMode.value = WaypointSelectionMode.NONE
+
+        if (stateMachine.state.value == SystemState.ARRIVED) {
+            stateMachine.onResetNavigation(
+                isCalibratedAndWaypointsValid = areWaypointsValidForCurrentFloor(updatedWaypoints)
+            )
+        } else {
+            syncCalibrationAndWaypointReadiness()
+        }
+
+        val label = if (selectionMode == WaypointSelectionMode.POINT_A) "Point A" else "Point B"
+        val currentPose = _telemetry.value.robotPose
+        val newDistance = if (updatedWaypoints.pointBMeters != null && currentPose != null) {
+            currentPose.positionMeters.distanceTo(updatedWaypoints.pointBMeters)
+        } else {
+            _telemetry.value.distanceToTargetMeters
+        }
+
+        _telemetry.update { current ->
+            current.copy(
+                distanceToTargetMeters = newDistance,
+                alertMessage = "$label set at (%.2fm, %.2fm)".format(projectedMeters.x, projectedMeters.y)
+            )
+        }
+    }
+
+    private fun handleStartNavigation() {
+        val currentWaypoints = _waypoints.value
+        val currentPose = _telemetry.value.robotPose
+
+        // If Point B is set and Point A is unset, default Point A to current robot pose if visible
+        val effectiveWaypoints = if (currentWaypoints.pointAMeters == null &&
+            currentWaypoints.pointBMeters != null &&
+            currentPose != null &&
+            currentPose.isWithinBounds
+        ) {
+            currentWaypoints.copy(pointAMeters = currentPose.positionMeters).also {
+                _waypoints.value = it
+            }
+        } else {
+            currentWaypoints
+        }
+
+        val waypointsValid = areWaypointsValidForCurrentFloor(effectiveWaypoints)
+        if (!waypointsValid) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Cannot start navigation: set both Point A and Point B inside the calibrated floor quad."
+                )
+            }
+            return
+        }
+
+        if (currentPose == null) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Cannot start navigation: robot ArUco marker is not currently visible."
+                )
+            }
+            return
+        }
+
+        if (!currentPose.isWithinBounds) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Cannot start navigation: robot is outside the calibrated floor boundary."
+                )
+            }
+            return
+        }
+
+        if (stateMachine.state.value == SystemState.IDLE_UNSET ||
+            stateMachine.state.value == SystemState.ARRIVED
+        ) {
+            stateMachine.onResetNavigation(isCalibratedAndWaypointsValid = true)
+        }
+
+        val started = stateMachine.onStartNavigationRequested(
+            isHomographyValid = isHomographyCalibrated,
+            areWaypointsInBounds = true,
+            isPoseVisible = true
+        )
+
+        if (!started) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Cannot start navigation from state ${stateMachine.state.value}."
+                )
+            }
+            return
+        }
+
+        _waypointSelectionMode.value = WaypointSelectionMode.NONE
+        _telemetry.update { current ->
+            current.copy(
+                isRecalibrating = false,
+                alertMessage = "Autonomous navigation active -> driving toward Point B."
+            )
+        }
+
+        navigationCoordinator.startNavigationLoop(
+            poseProvider = { _telemetry.value.robotPose },
+            waypointsProvider = { _waypoints.value }
+        )
+    }
+
+    private fun handlePauseNavigation() {
+        navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
+        stateMachine.onPauseNavigationRequested()
+        val stopCmd = MotorCommand.stop(SystemClock.elapsedRealtime())
+        _telemetry.update { current ->
+            current.copy(
+                lastMotorCommand = stopCmd,
+                alertMessage = "Navigation paused. Motors halted."
+            )
+        }
+    }
+
+    private fun handleResetNavigation() {
+        navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
+        _waypointSelectionMode.value = WaypointSelectionMode.NONE
+        _waypoints.value = NavigationWaypoints()
+        pidController.reset()
+
+        stateMachine.onResetNavigation(
+            isCalibratedAndWaypointsValid = calibrationRepository.hasSavedCalibration()
+        )
+
+        val stopCmd = MotorCommand.stop(SystemClock.elapsedRealtime())
+        _telemetry.update { current ->
+            current.copy(
+                headingErrorDeg = 0.0,
+                crossTrackErrorMeters = 0.0,
+                distanceToTargetMeters = null,
+                lastMotorCommand = stopCmd,
+                alertMessage = "Waypoints A & B cleared and navigation reset."
+            )
+        }
+    }
+
     private fun handleEmergencyStop() {
+        navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
+        _waypointSelectionMode.value = WaypointSelectionMode.NONE
         stateMachine.onEmergencyStopPressed()
         bleDriver.sendEmergencyStopBurst()
         val stopCmd = MotorCommand.stop(SystemClock.elapsedRealtime())
@@ -352,7 +668,8 @@ class ControllerViewModel(
         val isConnected = bleDriver.connectionState.value.isConnected
         stateMachine.onManualResetConfirmed(
             isConnected = isConnected,
-            isCalibratedAndWaypointsValid = calibrationRepository.hasSavedCalibration()
+            isCalibratedAndWaypointsValid = areWaypointsValidForCurrentFloor() ||
+                calibrationRepository.hasSavedCalibration()
         )
         _telemetry.update { current ->
             current.copy(
@@ -360,6 +677,11 @@ class ControllerViewModel(
                 alertMessage = null
             )
         }
+    }
+
+    override fun onCleared() {
+        navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
+        super.onCleared()
     }
 
     companion object {

@@ -3,6 +3,7 @@ package com.example.robotjcontrolerfixedcamera_as.ui
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
+import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
 import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
@@ -32,10 +34,12 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-02, FR-UI-03).
+ * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-02, FR-UI-03, FR-UI-04).
  * Displays:
  * 1. The 4-point floor homography calibration quadrilateral and draggable corner handles (P0..P3).
- * 2. The detected ArUco marker bounding box, corner indices, tag ID + metric floor coordinates label,
+ * 2. Green Point A origin marker, Red Point B target marker with perspective-projected tolerance radius ring,
+ *    planned baseline segment A -> B, and live Robot -> Point B path vector line.
+ * 3. The detected ArUco marker bounding box, corner indices, tag ID + metric floor coordinates label,
  *    centroid indicator, and forward heading vector arrow.
  */
 @Composable
@@ -46,13 +50,18 @@ fun CameraOverlayCanvas(
     modifier: Modifier = Modifier,
     robotPose: RobotPose? = null,
     calibrationCornersPx: List<Point2D> = emptyList(),
+    inverseMatrixH: DoubleArray? = null,
+    waypoints: NavigationWaypoints = NavigationWaypoints(),
+    waypointSelectionMode: WaypointSelectionMode = WaypointSelectionMode.NONE,
     isRecalibrating: Boolean = false,
     floorWidthMeters: Double = 2.0,
     floorHeightMeters: Double = 1.5,
-    onUpdateCalibrationHandle: ((index: Int, newPointPx: Point2D) -> Unit)? = null
+    onUpdateCalibrationHandle: ((index: Int, newPointPx: Point2D) -> Unit)? = null,
+    onScreenTappedForWaypoint: ((tapPointPx: Point2D) -> Unit)? = null
 ) {
     val currentCorners by rememberUpdatedState(calibrationCornersPx)
     val currentOnUpdateHandle by rememberUpdatedState(onUpdateCalibrationHandle)
+    val currentOnTapWaypoint by rememberUpdatedState(onScreenTappedForWaypoint)
     val currentFrameW by rememberUpdatedState(frameWidthPx.coerceAtLeast(1))
     val currentFrameH by rememberUpdatedState(frameHeightPx.coerceAtLeast(1))
 
@@ -78,57 +87,86 @@ fun CameraOverlayCanvas(
         }
     }
 
-    val gestureModifier = if (isRecalibrating && onUpdateCalibrationHandle != null) {
-        Modifier.pointerInput(isRecalibrating) {
-            detectDragGestures(
-                onDragStart = { startOffset ->
-                    val corners = currentCorners
-                    if (corners.size == 4 && size.width > 0 && size.height > 0) {
-                        val srcW = currentFrameW.toFloat()
-                        val srcH = currentFrameH.toFloat()
-                        val scale = min(size.width / srcW, size.height / srcH)
-                        val offsetX = (size.width - srcW * scale) / 2f
-                        val offsetY = (size.height - srcH * scale) / 2f
+    val waypointLabelPaint = remember {
+        Paint().apply {
+            color = android.graphics.Color.WHITE
+            textSize = 28f
+            isAntiAlias = true
+            isFakeBoldText = true
+            setShadowLayer(6f, 0f, 2f, android.graphics.Color.BLACK)
+        }
+    }
 
-                        var bestIdx = -1
-                        var bestDist = Float.MAX_VALUE
-                        for (i in 0 until 4) {
-                            val sx = offsetX + corners[i].x.toFloat() * scale
-                            val sy = offsetY + corners[i].y.toFloat() * scale
-                            val dist = hypot(startOffset.x - sx, startOffset.y - sy)
-                            if (dist < bestDist) {
-                                bestDist = dist
-                                bestIdx = i
+    val gestureModifier = when {
+        isRecalibrating && onUpdateCalibrationHandle != null -> {
+            Modifier.pointerInput(isRecalibrating) {
+                detectDragGestures(
+                    onDragStart = { startOffset ->
+                        val corners = currentCorners
+                        if (corners.size == 4 && size.width > 0 && size.height > 0) {
+                            val srcW = currentFrameW.toFloat()
+                            val srcH = currentFrameH.toFloat()
+                            val scale = min(size.width / srcW, size.height / srcH)
+                            val offsetX = (size.width - srcW * scale) / 2f
+                            val offsetY = (size.height - srcH * scale) / 2f
+
+                            var bestIdx = -1
+                            var bestDist = Float.MAX_VALUE
+                            for (i in 0 until 4) {
+                                val sx = offsetX + corners[i].x.toFloat() * scale
+                                val sy = offsetY + corners[i].y.toFloat() * scale
+                                val dist = hypot(startOffset.x - sx, startOffset.y - sy)
+                                if (dist < bestDist) {
+                                    bestDist = dist
+                                    bestIdx = i
+                                }
                             }
+                            // Allow grabbing closest handle within 160px touch radius
+                            activeDragIndex = if (bestDist <= 160f) bestIdx else -1
+                        } else {
+                            activeDragIndex = -1
                         }
-                        // Allow grabbing closest handle within 160px touch radius
-                        activeDragIndex = if (bestDist <= 160f) bestIdx else -1
-                    } else {
-                        activeDragIndex = -1
+                    },
+                    onDragEnd = { activeDragIndex = -1 },
+                    onDragCancel = { activeDragIndex = -1 },
+                    onDrag = { change, _ ->
+                        val idx = activeDragIndex
+                        val callback = currentOnUpdateHandle
+                        if (idx in 0..3 && callback != null && size.width > 0 && size.height > 0) {
+                            change.consume()
+                            val srcW = currentFrameW.toFloat()
+                            val srcH = currentFrameH.toFloat()
+                            val scale = min(size.width / srcW, size.height / srcH)
+                            val offsetX = (size.width - srcW * scale) / 2f
+                            val offsetY = (size.height - srcH * scale) / 2f
+
+                            val imgX = ((change.position.x - offsetX) / scale).coerceIn(0f, srcW)
+                            val imgY = ((change.position.y - offsetY) / scale).coerceIn(0f, srcH)
+                            callback(idx, Point2D(imgX.toDouble(), imgY.toDouble()))
+                        }
                     }
-                },
-                onDragEnd = { activeDragIndex = -1 },
-                onDragCancel = { activeDragIndex = -1 },
-                onDrag = { change, _ ->
-                    val idx = activeDragIndex
-                    val callback = currentOnUpdateHandle
-                    if (idx in 0..3 && callback != null && size.width > 0 && size.height > 0) {
-                        change.consume()
+                )
+            }
+        }
+        waypointSelectionMode != WaypointSelectionMode.NONE && onScreenTappedForWaypoint != null -> {
+            Modifier.pointerInput(waypointSelectionMode) {
+                detectTapGestures { tapOffset ->
+                    val callback = currentOnTapWaypoint
+                    if (callback != null && size.width > 0 && size.height > 0) {
                         val srcW = currentFrameW.toFloat()
                         val srcH = currentFrameH.toFloat()
                         val scale = min(size.width / srcW, size.height / srcH)
                         val offsetX = (size.width - srcW * scale) / 2f
                         val offsetY = (size.height - srcH * scale) / 2f
 
-                        val imgX = ((change.position.x - offsetX) / scale).coerceIn(0f, srcW)
-                        val imgY = ((change.position.y - offsetY) / scale).coerceIn(0f, srcH)
-                        callback(idx, Point2D(imgX.toDouble(), imgY.toDouble()))
+                        val imgX = ((tapOffset.x - offsetX) / scale).coerceIn(0f, srcW)
+                        val imgY = ((tapOffset.y - offsetY) / scale).coerceIn(0f, srcH)
+                        callback(Point2D(imgX.toDouble(), imgY.toDouble()))
                     }
                 }
-            )
+            }
         }
-    } else {
-        Modifier
+        else -> Modifier
     }
 
     Canvas(
@@ -174,11 +212,25 @@ fun CameraOverlayCanvas(
                 )
                 // Draw perspective interior grid lines (2x2 subdivisions)
                 drawPerspectiveGrid(quadOffsets, Color(0x5500E5FF))
+            } else if (waypointSelectionMode != WaypointSelectionMode.NONE) {
+                // Subtle tint when waiting for operator to tap Point A or Point B
+                val tapTint = if (waypointSelectionMode == WaypointSelectionMode.POINT_A) {
+                    Color(0x1800E676)
+                } else {
+                    Color(0x18FF5252)
+                }
+                drawPath(
+                    path = quadPath,
+                    color = tapTint,
+                    style = Fill
+                )
             }
 
             val quadStrokeColor = when {
                 !isConvex -> Color(0xFFFF5252)
                 isRecalibrating -> Color(0xFF00E5FF)
+                waypointSelectionMode == WaypointSelectionMode.POINT_A -> Color(0xCC00E676)
+                waypointSelectionMode == WaypointSelectionMode.POINT_B -> Color(0xCCFF5252)
                 else -> Color(0x9900B8D4)
             }
 
@@ -186,7 +238,7 @@ fun CameraOverlayCanvas(
                 path = quadPath,
                 color = quadStrokeColor,
                 style = Stroke(
-                    width = if (isRecalibrating) 5f else 3f,
+                    width = if (isRecalibrating || waypointSelectionMode != WaypointSelectionMode.NONE) 5f else 3f,
                     pathEffect = if (isRecalibrating) {
                         PathEffect.dashPathEffect(floatArrayOf(18f, 10f), 0f)
                     } else {
@@ -249,7 +301,122 @@ fun CameraOverlayCanvas(
             }
         }
 
-        // 2. Draw Detected ArUco Marker Bounding Box, Centroid & Heading Vector (FR-UI-03)
+        // 2. Draw Waypoint A (Origin), Waypoint B (Target with Tolerance Circle), and Path Vectors (FR-UI-04)
+        val invH = inverseMatrixH
+        if (invH != null && invH.size == 9) {
+            val pointA = waypoints.pointAMeters
+            val pointB = waypoints.pointBMeters
+
+            val pointAOffset = pointA?.let { ptMeters ->
+                mapPoint(HomographyMath.floorToImage(ptMeters, invH))
+            }
+            val pointBOffset = pointB?.let { ptMeters ->
+                mapPoint(HomographyMath.floorToImage(ptMeters, invH))
+            }
+
+            // Draw planned baseline reference segment A -> B
+            if (pointAOffset != null && pointBOffset != null) {
+                drawLine(
+                    color = Color(0x77FFFFFF),
+                    start = pointAOffset,
+                    end = pointBOffset,
+                    strokeWidth = 3f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                )
+            }
+
+            // Draw dynamic path vector line connecting Robot -> Point B
+            val robotCentroidPx = robotPose?.rawCentroidPx ?: marker?.centroidPx
+            if (robotCentroidPx != null && pointBOffset != null) {
+                val robotScreenOffset = mapPoint(robotCentroidPx)
+                drawLine(
+                    color = Color(0xFFFFEA00),
+                    start = robotScreenOffset,
+                    end = pointBOffset,
+                    strokeWidth = 5f,
+                    cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(20f, 10f), 0f)
+                )
+            }
+
+            // Draw Green Point A Marker
+            if (pointA != null && pointAOffset != null) {
+                drawCircle(
+                    color = Color(0x4400E676),
+                    radius = 22f,
+                    center = pointAOffset
+                )
+                drawCircle(
+                    color = Color(0xFF00E676),
+                    radius = 12f,
+                    center = pointAOffset
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 4f,
+                    center = pointAOffset
+                )
+                val aLabel = "A (%.2f, %.2fm)".format(pointA.x, pointA.y)
+                drawContext.canvas.nativeCanvas.drawText(
+                    aLabel,
+                    (pointAOffset.x + 16f).coerceIn(8f, (size.width - 210f).coerceAtLeast(8f)),
+                    (pointAOffset.y - 14f).coerceIn(28f, (size.height - 12f).coerceAtLeast(28f)),
+                    waypointLabelPaint
+                )
+            }
+
+            // Draw Red Point B Marker with perspective-projected arrival tolerance circle (R_target)
+            if (pointB != null && pointBOffset != null) {
+                val tolRadiusMeters = waypoints.toleranceRadiusMeters
+                val toleranceRingPath = Path()
+                val ringSegments = 24
+                for (i in 0 until ringSegments) {
+                    val angle = (2.0 * PI * i) / ringSegments
+                    val ringPtMeters = Point2D(
+                        x = pointB.x + tolRadiusMeters * cos(angle),
+                        y = pointB.y + tolRadiusMeters * sin(angle)
+                    )
+                    val ringPtScreen = mapPoint(HomographyMath.floorToImage(ringPtMeters, invH))
+                    if (i == 0) {
+                        toleranceRingPath.moveTo(ringPtScreen.x, ringPtScreen.y)
+                    } else {
+                        toleranceRingPath.lineTo(ringPtScreen.x, ringPtScreen.y)
+                    }
+                }
+                toleranceRingPath.close()
+
+                drawPath(
+                    path = toleranceRingPath,
+                    color = Color(0x33FF5252),
+                    style = Fill
+                )
+                drawPath(
+                    path = toleranceRingPath,
+                    color = Color(0xFFFF5252),
+                    style = Stroke(width = 4f)
+                )
+
+                drawCircle(
+                    color = Color(0xFFFF5252),
+                    radius = 12f,
+                    center = pointBOffset
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 4f,
+                    center = pointBOffset
+                )
+                val bLabel = "B (%.2f, %.2fm)".format(pointB.x, pointB.y)
+                drawContext.canvas.nativeCanvas.drawText(
+                    bLabel,
+                    (pointBOffset.x + 16f).coerceIn(8f, (size.width - 210f).coerceAtLeast(8f)),
+                    (pointBOffset.y - 14f).coerceIn(28f, (size.height - 12f).coerceAtLeast(28f)),
+                    waypointLabelPaint
+                )
+            }
+        }
+
+        // 3. Draw Detected ArUco Marker Bounding Box, Centroid & Heading Vector (FR-UI-03)
         if (marker != null) {
             val mappedCorners = marker.cornersPx.map(::mapPoint)
             if (mappedCorners.size == 4) {
