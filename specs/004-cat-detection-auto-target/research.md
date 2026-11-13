@@ -1,6 +1,6 @@
 # Phase 0 Research: Automatic Cat Detection & Mode-Switched Point B Targeting
 
-**Feature**: `003-cat-detection-auto-target`  
+**Feature**: `004-cat-detection-auto-target`  
 **Date**: 2026-11-07  
 **Spec**: [spec.md](spec.md)
 

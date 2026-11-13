@@ -1,8 +1,8 @@
 # Implementation Plan: Automatic Cat Detection & Mode-Switched Point B Targeting
 
-**Branch**: `003-cat-detection-auto-target` | **Date**: 2026-11-07 | **Spec**: [spec.md](spec.md)
+**Branch**: `004-cat-detection-auto-target` | **Date**: 2026-11-07 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `/specs/003-cat-detection-auto-target/spec.md`
+**Input**: Feature specification from `/specs/004-cat-detection-auto-target/spec.md`
 
 ## Summary
 
@@ -39,7 +39,7 @@ Extend the controller with dual-mode **Point B** destination targeting:
 ### Documentation (this feature)
 
 ```text
-specs/003-cat-detection-auto-target/
+specs/004-cat-detection-auto-target/
 ├── plan.md              # This file (/speckit-plan command output)
 ├── research.md          # Phase 0 output (/speckit-plan command)
 ├── data-model.md        # Phase 1 output (/speckit-plan command)

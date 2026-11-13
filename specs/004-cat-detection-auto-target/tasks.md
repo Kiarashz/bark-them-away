@@ -5,7 +5,7 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 # Tasks: Automatic Cat Detection & Mode-Switched Point B Targeting
 
-**Input**: Design documents from `/specs/003-cat-detection-auto-target/`
+**Input**: Design documents from `/specs/004-cat-detection-auto-target/`
 
 **Prerequisites**: `plan.md` (required), `spec.md` (required for user stories), `research.md`, `data-model.md`, `contracts/cat-detection-and-mode-switch-contract.md`, `quickstart.md`
 
@@ -105,7 +105,7 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 **Purpose**: Full unit test suite verification and debug APK build gate
 
 - [ ] T015 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
-- [ ] T016 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/003-cat-detection-auto-target/quickstart.md`
+- [ ] T016 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/004-cat-detection-auto-target/quickstart.md`
 
 ---
 

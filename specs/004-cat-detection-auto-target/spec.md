@@ -1,6 +1,6 @@
 # Feature Specification: Automatic Cat Detection & Mode-Switched Point B Targeting
 
-**Feature Branch**: `003-cat-detection-auto-target`
+**Feature Branch**: `004-cat-detection-auto-target`
 
 **Created**: 2026-11-07
 
