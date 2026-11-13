@@ -65,11 +65,22 @@ fun CameraOverlayCanvas(
     onUpdateCalibrationHandle: ((index: Int, newPointPx: Point2D) -> Unit)? = null,
     onScreenTappedForWaypoint: ((tapPointPx: Point2D) -> Unit)? = null
 ) {
+    val resolvedFrameW = (if (detectedMarker != null && detectedMarker.frameWidthPx > 0) {
+        detectedMarker.frameWidthPx
+    } else {
+        frameWidthPx
+    }).coerceAtLeast(1)
+    val resolvedFrameH = (if (detectedMarker != null && detectedMarker.frameHeightPx > 0) {
+        detectedMarker.frameHeightPx
+    } else {
+        frameHeightPx
+    }).coerceAtLeast(1)
+
     val currentCorners by rememberUpdatedState(calibrationCornersPx)
     val currentOnUpdateHandle by rememberUpdatedState(onUpdateCalibrationHandle)
     val currentOnTapWaypoint by rememberUpdatedState(onScreenTappedForWaypoint)
-    val currentFrameW by rememberUpdatedState(frameWidthPx.coerceAtLeast(1))
-    val currentFrameH by rememberUpdatedState(frameHeightPx.coerceAtLeast(1))
+    val currentFrameW by rememberUpdatedState(resolvedFrameW)
+    val currentFrameH by rememberUpdatedState(resolvedFrameH)
 
     var activeDragIndex by remember { mutableIntStateOf(-1) }
 
@@ -110,18 +121,25 @@ fun CameraOverlayCanvas(
                     onDragStart = { startOffset ->
                         val corners = currentCorners
                         if (corners.size == 4 && size.width > 0 && size.height > 0) {
-                            val srcW = currentFrameW.toFloat()
-                            val srcH = currentFrameH.toFloat()
-                            val scale = min(size.width / srcW, size.height / srcH)
-                            val offsetX = (size.width - srcW * scale) / 2f
-                            val offsetY = (size.height - srcH * scale) / 2f
+                            val srcW = currentFrameW
+                            val srcH = currentFrameH
+                            val canvasW = size.width.toFloat()
+                            val canvasH = size.height.toFloat()
 
                             var bestIdx = -1
                             var bestDist = Float.MAX_VALUE
                             for (i in 0 until 4) {
-                                val sx = offsetX + corners[i].x.toFloat() * scale
-                                val sy = offsetY + corners[i].y.toFloat() * scale
-                                val dist = hypot(startOffset.x - sx, startOffset.y - sy)
+                                val screenPt = CameraViewportMapper.imageToScreen(
+                                    pointPx = corners[i],
+                                    frameWidthPx = srcW,
+                                    frameHeightPx = srcH,
+                                    canvasWidthPx = canvasW,
+                                    canvasHeightPx = canvasH
+                                )
+                                val dist = hypot(
+                                    startOffset.x - screenPt.x.toFloat(),
+                                    startOffset.y - screenPt.y.toFloat()
+                                )
                                 if (dist < bestDist) {
                                     bestDist = dist
                                     bestIdx = i
@@ -140,15 +158,15 @@ fun CameraOverlayCanvas(
                         val callback = currentOnUpdateHandle
                         if (idx in 0..3 && callback != null && size.width > 0 && size.height > 0) {
                             change.consume()
-                            val srcW = currentFrameW.toFloat()
-                            val srcH = currentFrameH.toFloat()
-                            val scale = min(size.width / srcW, size.height / srcH)
-                            val offsetX = (size.width - srcW * scale) / 2f
-                            val offsetY = (size.height - srcH * scale) / 2f
-
-                            val imgX = ((change.position.x - offsetX) / scale).coerceIn(0f, srcW)
-                            val imgY = ((change.position.y - offsetY) / scale).coerceIn(0f, srcH)
-                            callback(idx, Point2D(imgX.toDouble(), imgY.toDouble()))
+                            val imagePt = CameraViewportMapper.screenToImage(
+                                screenX = change.position.x,
+                                screenY = change.position.y,
+                                frameWidthPx = currentFrameW,
+                                frameHeightPx = currentFrameH,
+                                canvasWidthPx = size.width.toFloat(),
+                                canvasHeightPx = size.height.toFloat()
+                            )
+                            callback(idx, imagePt)
                         }
                     }
                 )
@@ -159,15 +177,15 @@ fun CameraOverlayCanvas(
                 detectTapGestures { tapOffset ->
                     val callback = currentOnTapWaypoint
                     if (callback != null && size.width > 0 && size.height > 0) {
-                        val srcW = currentFrameW.toFloat()
-                        val srcH = currentFrameH.toFloat()
-                        val scale = min(size.width / srcW, size.height / srcH)
-                        val offsetX = (size.width - srcW * scale) / 2f
-                        val offsetY = (size.height - srcH * scale) / 2f
-
-                        val imgX = ((tapOffset.x - offsetX) / scale).coerceIn(0f, srcW)
-                        val imgY = ((tapOffset.y - offsetY) / scale).coerceIn(0f, srcH)
-                        callback(Point2D(imgX.toDouble(), imgY.toDouble()))
+                        val imagePt = CameraViewportMapper.screenToImage(
+                            screenX = tapOffset.x,
+                            screenY = tapOffset.y,
+                            frameWidthPx = currentFrameW,
+                            frameHeightPx = currentFrameH,
+                            canvasWidthPx = size.width.toFloat(),
+                            canvasHeightPx = size.height.toFloat()
+                        )
+                        callback(imagePt)
                     }
                 }
             }
@@ -181,19 +199,15 @@ fun CameraOverlayCanvas(
             .then(gestureModifier)
     ) {
         val marker = detectedMarker
-        val srcW = (if (marker != null && marker.frameWidthPx > 0) marker.frameWidthPx else frameWidthPx)
-            .coerceAtLeast(1)
-        val srcH = (if (marker != null && marker.frameHeightPx > 0) marker.frameHeightPx else frameHeightPx)
-            .coerceAtLeast(1)
+        val srcW = resolvedFrameW
+        val srcH = resolvedFrameH
 
-        // Match PreviewView.ScaleType.FIT_CENTER coordinate mapping
-        val scale = min(size.width / srcW.toFloat(), size.height / srcH.toFloat())
-        val offsetX = (size.width - srcW * scale) / 2f
-        val offsetY = (size.height - srcH * scale) / 2f
-
-        fun mapPoint(pt: Point2D): Offset = Offset(
-            x = offsetX + pt.x.toFloat() * scale,
-            y = offsetY + pt.y.toFloat() * scale
+        fun mapPoint(pt: Point2D): Offset = CameraViewportMapper.imageToScreenOffset(
+            pointPx = pt,
+            frameWidthPx = srcW,
+            frameHeightPx = srcH,
+            canvasWidthPx = size.width,
+            canvasHeightPx = size.height
         )
 
         // 1. Draw Floor Homography Calibration Quad & Corner Handles (FR-UI-02)
@@ -521,4 +535,145 @@ private fun DrawScope.drawHeadingArrow(
         close()
     }
     drawPath(path = headPath, color = color)
+}
+
+/**
+ * Pure geometric transformation between upright camera image coordinates (frameWidthPx, frameHeightPx)
+ * and Compose canvas screen coordinates (canvasWidthPx, canvasHeightPx) matching PreviewView.ScaleType.FIT_CENTER
+ * (FR-005, SC-003).
+ */
+object CameraViewportMapper {
+
+    data class ViewportTransform(
+        val scale: Double,
+        val offsetX: Double,
+        val offsetY: Double,
+        val frameWidthPx: Int,
+        val frameHeightPx: Int
+    )
+
+    fun computeTransform(
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Double,
+        canvasHeightPx: Double
+    ): ViewportTransform {
+        val safeFrameW = frameWidthPx.coerceAtLeast(1)
+        val safeFrameH = frameHeightPx.coerceAtLeast(1)
+        val safeCanvasW = canvasWidthPx.coerceAtLeast(1.0)
+        val safeCanvasH = canvasHeightPx.coerceAtLeast(1.0)
+        val srcW = safeFrameW.toDouble()
+        val srcH = safeFrameH.toDouble()
+        val scale = min(safeCanvasW / srcW, safeCanvasH / srcH)
+        val offsetX = (safeCanvasW - srcW * scale) / 2.0
+        val offsetY = (safeCanvasH - srcH * scale) / 2.0
+        return ViewportTransform(
+            scale = scale,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            frameWidthPx = safeFrameW,
+            frameHeightPx = safeFrameH
+        )
+    }
+
+    fun imageToScreen(
+        pointPx: Point2D,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Double,
+        canvasHeightPx: Double
+    ): Point2D {
+        val t = computeTransform(frameWidthPx, frameHeightPx, canvasWidthPx, canvasHeightPx)
+        return Point2D(
+            x = t.offsetX + pointPx.x * t.scale,
+            y = t.offsetY + pointPx.y * t.scale
+        )
+    }
+
+    fun imageToScreen(
+        pointPx: Point2D,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float
+    ): Point2D = imageToScreen(
+        pointPx = pointPx,
+        frameWidthPx = frameWidthPx,
+        frameHeightPx = frameHeightPx,
+        canvasWidthPx = canvasWidthPx.toDouble(),
+        canvasHeightPx = canvasHeightPx.toDouble()
+    )
+
+    fun imageToScreenOffset(
+        pointPx: Point2D,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float
+    ): Offset {
+        val screenPt = imageToScreen(pointPx, frameWidthPx, frameHeightPx, canvasWidthPx, canvasHeightPx)
+        return Offset(screenPt.x.toFloat(), screenPt.y.toFloat())
+    }
+
+    fun screenToImage(
+        screenX: Double,
+        screenY: Double,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Double,
+        canvasHeightPx: Double
+    ): Point2D {
+        val t = computeTransform(frameWidthPx, frameHeightPx, canvasWidthPx, canvasHeightPx)
+        val maxW = t.frameWidthPx.toDouble()
+        val maxH = t.frameHeightPx.toDouble()
+        val imgX = ((screenX - t.offsetX) / t.scale).coerceIn(0.0, maxW)
+        val imgY = ((screenY - t.offsetY) / t.scale).coerceIn(0.0, maxH)
+        return Point2D(imgX, imgY)
+    }
+
+    fun screenToImage(
+        screenX: Float,
+        screenY: Float,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float
+    ): Point2D = screenToImage(
+        screenX = screenX.toDouble(),
+        screenY = screenY.toDouble(),
+        frameWidthPx = frameWidthPx,
+        frameHeightPx = frameHeightPx,
+        canvasWidthPx = canvasWidthPx.toDouble(),
+        canvasHeightPx = canvasHeightPx.toDouble()
+    )
+
+    fun screenToImage(
+        screenPt: Point2D,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Double,
+        canvasHeightPx: Double
+    ): Point2D = screenToImage(
+        screenX = screenPt.x,
+        screenY = screenPt.y,
+        frameWidthPx = frameWidthPx,
+        frameHeightPx = frameHeightPx,
+        canvasWidthPx = canvasWidthPx,
+        canvasHeightPx = canvasHeightPx
+    )
+
+    fun screenToImage(
+        screenPt: Point2D,
+        frameWidthPx: Int,
+        frameHeightPx: Int,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float
+    ): Point2D = screenToImage(
+        screenX = screenPt.x,
+        screenY = screenPt.y,
+        frameWidthPx = frameWidthPx,
+        frameHeightPx = frameHeightPx,
+        canvasWidthPx = canvasWidthPx.toDouble(),
+        canvasHeightPx = canvasHeightPx.toDouble()
+    )
 }

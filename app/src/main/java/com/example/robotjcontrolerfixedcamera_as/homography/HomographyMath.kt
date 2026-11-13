@@ -77,9 +77,26 @@ object HomographyMath : HomographySolver {
         )
     }
 
+    const val MIN_CALIBRATION_QUAD_AREA_PX2 = 1000.0
+
+    /**
+     * Computes the unsigned polygon area (in square pixels) of a 4-corner quadrilateral using the Shoelace formula.
+     */
+    fun polygonAreaPx2(corners: List<Point2D>): Double {
+        if (corners.size != 4) return 0.0
+        var sum = 0.0
+        for (i in 0 until 4) {
+            val a = corners[i]
+            val b = corners[(i + 1) % 4]
+            sum += a.x * b.y - b.x * a.y
+        }
+        return 0.5 * abs(sum)
+    }
+
     /**
      * Checks that the 4-point polygon [p0, p1, p2, p3] is strictly convex (all 4 consecutive
-     * edge cross-products have the same non-zero sign, and diagonals intersect strictly inside).
+     * edge cross-products have the same non-zero sign, diagonals intersect strictly inside,
+     * and polygon area is at least [MIN_CALIBRATION_QUAD_AREA_PX2]).
      */
     fun isStrictlyConvexQuad(corners: List<Point2D>): Boolean {
         if (corners.size != 4) return false
@@ -102,7 +119,8 @@ object HomographyMath : HomographySolver {
                 return false // Collinear or degenerate edge
             }
         }
-        return positiveCount == 4 || negativeCount == 4
+        val isConvex = positiveCount == 4 || negativeCount == 4
+        return isConvex && polygonAreaPx2(corners) >= MIN_CALIBRATION_QUAD_AREA_PX2
     }
 
     fun determinant3x3(m: DoubleArray): Double {
