@@ -11,14 +11,22 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,10 +40,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
+import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
+import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -259,16 +272,143 @@ fun ControllerScreen(
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
+
+                // Floating Full-Screen Calibration Controls (FR-001, FR-003, SC-002)
+                if (telemetry.isRecalibrating) {
+                    CalibrationOverlayBar(
+                        alertMessage = telemetry.alertMessage,
+                        editingCornersPx = editingCornersPx,
+                        floorWidthMeters = calibration.floorWidthMeters,
+                        floorHeightMeters = calibration.floorHeightMeters,
+                        onIntent = viewModel::onIntent,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
+                }
             }
 
-            TelemetryHudPanel(
-                telemetry = telemetry,
-                waypoints = waypoints,
-                floorWidthMeters = calibration.floorWidthMeters,
-                floorHeightMeters = calibration.floorHeightMeters,
-                onIntent = viewModel::onIntent,
-                modifier = Modifier.fillMaxWidth()
+            if (!telemetry.isRecalibrating) {
+                TelemetryHudPanel(
+                    telemetry = telemetry,
+                    waypoints = waypoints,
+                    floorWidthMeters = calibration.floorWidthMeters,
+                    floorHeightMeters = calibration.floorHeightMeters,
+                    onIntent = viewModel::onIntent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (telemetry.systemState == SystemState.EMERGENCY_STOP) {
+                EmergencyStopModal(
+                    telemetry = telemetry,
+                    onAcknowledge = {
+                        viewModel.onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact floating bottom control bar rendered over the full-screen camera feed during floor
+ * boundary recalibration (FR-003, FR-006, FR-007, SC-002).
+ */
+@Composable
+fun CalibrationOverlayBar(
+    alertMessage: String?,
+    editingCornersPx: List<Point2D>,
+    floorWidthMeters: Double,
+    floorHeightMeters: Double,
+    onIntent: (ControllerIntent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isQuadConvex = HomographyMath.isStrictlyConvexQuad(editingCornersPx)
+    val isValidationWarning = !isQuadConvex ||
+        alertMessage?.contains("Invalid", ignoreCase = true) == true
+
+    Surface(
+        modifier = modifier,
+        color = Color(0xDD121212),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = alertMessage
+                    ?: "Drag P0..P3 handles to floor corners, then tap Confirm Quad.",
+                color = if (isValidationWarning) Color(0xFFFF8A80) else Color(0xFF80DEEA),
+                fontSize = 12.sp,
+                fontWeight = if (isValidationWarning) FontWeight.Bold else FontWeight.Medium
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { onIntent(ControllerIntent.ResetCalibrationClicked) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                ) {
+                    Text(
+                        text = "Reset",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { onIntent(ControllerIntent.ToggleRecalibrateClicked) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = Color.LightGray,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        onIntent(
+                            ControllerIntent.ConfirmCalibrationClicked(
+                                floorWidthMeters = floorWidthMeters,
+                                floorHeightMeters = floorHeightMeters
+                            )
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF00897B),
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(38.dp)
+                ) {
+                    Text(
+                        text = "Confirm Quad",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

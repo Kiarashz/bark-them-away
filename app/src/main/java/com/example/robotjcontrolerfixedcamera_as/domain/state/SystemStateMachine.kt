@@ -64,6 +64,7 @@ class SystemStateMachine(
             SystemState.IDLE_UNSET,
             SystemState.READY_CALIBRATED,
             SystemState.NAVIGATING,
+            SystemState.TRACKING_LOST,
             SystemState.ARRIVED -> {
                 _state.value = SystemState.IDLE_UNSET
                 true

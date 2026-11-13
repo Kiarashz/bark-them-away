@@ -25,7 +25,7 @@ description: "Task list for Full-Screen Camera View for Floor Calibration"
 
 **Purpose**: Extract pure, deterministic `FIT_CENTER` viewport coordinate projection helpers shared by canvas rendering and touch gesture handlers
 
-- [ ] T001 Extract `CameraViewportMapper` (`imageToScreen` and `screenToImage` preserving aspect ratio via `scale = min(canvasW / frameW, canvasH / frameH)` and centering via `(offsetX, offsetY)` with outputs clamped to `[0..frameWidthPx, 0..frameHeightPx]`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
+- [X] T001 Extract `CameraViewportMapper` (`imageToScreen` and `screenToImage` preserving aspect ratio via `scale = min(canvasW / frameW, canvasH / frameH)` and centering via `(offsetX, offsetY)` with outputs clamped to `[0..frameWidthPx, 0..frameHeightPx]`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
 
 ---
 
@@ -35,8 +35,8 @@ description: "Task list for Full-Screen Camera View for Floor Calibration"
 
 **⚠️ CRITICAL**: Must be complete before user story implementation begins
 
-- [ ] T002 [P] Write unit tests for `ControllerViewModel` recalibration entry/exit, motor stop (`PWM = [0, 0]`) when entering recalibration from `NAVIGATING` or `TRACKING_LOST`, handle dragging (`editingCornersPx` size 4 in upright camera frame pixels `([0..frameWidthPx], [0..frameHeightPx])`), `"Reset"`, `"Cancel"`, and `"Confirm Quad"` validation (`HomographyMath.isStrictlyConvexQuad(corners)` and minimum polygon area `>= 1000.0 px²`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelRecalibrateTest.kt`
-- [ ] T003 Verify and refine `handleToggleRecalibrate`, `handleUpdateCalibrationHandle`, `handleConfirmCalibration`, and `handleResetCalibration` so entering recalibration halts active navigation and commands zero motor output (`FR-008`), invalid quads keep `isRecalibrating = true` with a validation error in `alertMessage` (`FR-007`), and valid quads persist via `CalibrationRepository` and exit recalibration (`isRecalibrating = false`) (`FR-006`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T002 [P] Write unit tests for `ControllerViewModel` recalibration entry/exit, motor stop (`PWM = [0, 0]`) when entering recalibration from `NAVIGATING` or `TRACKING_LOST`, handle dragging (`editingCornersPx` size 4 in upright camera frame pixels `([0..frameWidthPx], [0..frameHeightPx])`), `"Reset"`, `"Cancel"`, and `"Confirm Quad"` validation (`HomographyMath.isStrictlyConvexQuad(corners)` and minimum polygon area `>= 1000.0 px²`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelRecalibrateTest.kt`
+- [X] T003 Verify and refine `handleToggleRecalibrate`, `handleUpdateCalibrationHandle`, `handleConfirmCalibration`, and `handleResetCalibration` so entering recalibration halts active navigation and commands zero motor output (`FR-008`), invalid quads keep `isRecalibrating = true` with a validation error in `alertMessage` (`FR-007`), and valid quads persist via `CalibrationRepository` and exit recalibration (`isRecalibrating = false`) (`FR-006`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
 
 **Checkpoint**: Recalibration state flows and safety guards verified — UI story implementation can now proceed
 
@@ -50,8 +50,8 @@ description: "Task list for Full-Screen Camera View for Floor Calibration"
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] Update `ControllerScreen` to conditionally hide `TelemetryHudPanel` when `telemetry.isRecalibrating == true` so the upper camera `Box(Modifier.weight(1f).fillMaxWidth())` hosting `PreviewView` and `CameraOverlayCanvas` expands to 100% of the screen height in a single Compose pass without rebinding CameraX in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
-- [ ] T005 [P] [US1] Remove the inline `if (telemetry.isRecalibrating)` `"Confirm Quad"` / `"Reset"` button branch from `TelemetryHudPanel` so the normal-mode control row only renders `"Recalibrate Floor"` alongside `"Connect BLE"` / `"Cancel..."` / `"Disconnect"` without crowding or misalignment (`FR-004`), and extract `EmergencyStopModal` so the E-Stop lock dialog remains prioritized in all states in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T004 [US1] Update `ControllerScreen` to conditionally hide `TelemetryHudPanel` when `telemetry.isRecalibrating == true` so the upper camera `Box(Modifier.weight(1f).fillMaxWidth())` hosting `PreviewView` and `CameraOverlayCanvas` expands to 100% of the screen height in a single Compose pass without rebinding CameraX in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T005 [P] [US1] Remove the inline `if (telemetry.isRecalibrating)` `"Confirm Quad"` / `"Reset"` button branch from `TelemetryHudPanel` so the normal-mode control row only renders `"Recalibrate Floor"` alongside `"Connect BLE"` / `"Cancel..."` / `"Disconnect"` without crowding or misalignment (`FR-004`), and extract `EmergencyStopModal` so the E-Stop lock dialog remains prioritized in all states in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: User Story 1 (MVP) is complete — tapping `"Recalibrate Floor"` expands the camera and draggable quad to full screen
 
@@ -65,7 +65,7 @@ description: "Task list for Full-Screen Camera View for Floor Calibration"
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] Implement the floating `CalibrationOverlayBar` composable (semi-transparent dark rounded card at `Alignment.BottomCenter` displaying `telemetry.alertMessage` status/validation feedback and evenly aligned `"Reset"`, `"Cancel"`, and `"Confirm Quad"` buttons) inside the full-screen camera `Box` when `telemetry.isRecalibrating == true` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T006 [US2] Implement the floating `CalibrationOverlayBar` composable (semi-transparent dark rounded card at `Alignment.BottomCenter` displaying `telemetry.alertMessage` status/validation feedback and evenly aligned `"Reset"`, `"Cancel"`, and `"Confirm Quad"` buttons) inside the full-screen camera `Box` when `telemetry.isRecalibrating == true` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
 
 **Checkpoint**: User Stories 1 and 2 are complete — full-screen calibration can be adjusted, reset, cancelled, and confirmed end-to-end
 
@@ -81,11 +81,11 @@ description: "Task list for Full-Screen Camera View for Floor Calibration"
 
 > **NOTE: Write these tests FIRST, ensure they verify round-trip and cross-viewport invariants**
 
-- [ ] T007 [P] [US3] Write unit tests for `CameraViewportMapper` verifying `screenToImage(imageToScreen(pt)) == pt` exact round-trip inversion, aspect-ratio-preserving `scale = min(canvasW / frameW, canvasH / frameH)` centering, and zero image-coordinate drift between split-screen and full-screen viewport sizes in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraViewportMapperTest.kt`
+- [X] T007 [P] [US3] Write unit tests for `CameraViewportMapper` verifying `screenToImage(imageToScreen(pt)) == pt` exact round-trip inversion, aspect-ratio-preserving `scale = min(canvasW / frameW, canvasH / frameH)` centering, and zero image-coordinate drift between split-screen and full-screen viewport sizes in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraViewportMapperTest.kt`
 
 ### Implementation for User Story 3
 
-- [ ] T008 [US3] Update `CameraOverlayCanvas` so both `DrawScope` rendering and `pointerInput(isRecalibrating)` drag/tap gesture handlers use `CameraViewportMapper` and identical authoritative source frame dimensions (`srcW`, `srcH`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
+- [X] T008 [US3] Update `CameraOverlayCanvas` so both `DrawScope` rendering and `pointerInput(isRecalibrating)` drag/tap gesture handlers use `CameraViewportMapper` and identical authoritative source frame dimensions (`srcW`, `srcH`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
 
 **Checkpoint**: All 3 User Stories are complete and independently verified
 
@@ -95,8 +95,8 @@ description: "Task list for Full-Screen Camera View for Floor Calibration"
 
 **Purpose**: Full JVM unit test verification and debug APK build validation
 
-- [ ] T009 Execute the full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify 100% pass rate across all test suites in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
-- [ ] T010 Assemble the debug APK (`.\gradlew.bat assembleDebug`) and validate all acceptance criteria in `specs/003-fullscreen-floor-calibration/quickstart.md`
+- [X] T009 Execute the full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify 100% pass rate across all test suites in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T010 Assemble the debug APK (`.\gradlew.bat assembleDebug`) and validate all acceptance criteria in `specs/003-fullscreen-floor-calibration/quickstart.md`
 
 ---
 

@@ -138,57 +138,46 @@ fun TelemetryHudPanel(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (telemetry.isRecalibrating) {
-                        Button(
-                            onClick = {
-                                onIntent(
-                                    ControllerIntent.ConfirmCalibrationClicked(
-                                        floorWidthMeters = floorWidthMeters,
-                                        floorHeightMeters = floorHeightMeters
-                                    )
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00897B)),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("Confirm Quad", fontSize = 11.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { onIntent(ControllerIntent.ResetCalibrationClicked) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("Reset", color = Color.White, fontSize = 11.sp)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onIntent(ControllerIntent.ToggleRecalibrateClicked) },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("Recalibrate Floor", color = Color(0xFF80DEEA), fontSize = 11.sp)
-                        }
+                    OutlinedButton(
+                        onClick = { onIntent(ControllerIntent.ToggleRecalibrateClicked) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = "Recalibrate Floor",
+                            color = Color(0xFF80DEEA),
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
                     }
 
                     if (telemetry.systemState == SystemState.DISCONNECTED) {
                         Button(
                             onClick = { onIntent(ControllerIntent.ConnectBleClicked) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
+                            modifier = Modifier.height(32.dp)
                         ) {
-                            Text("Connect BLE", fontSize = 11.sp)
+                            Text(
+                                text = "Connect BLE",
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
                         }
                     } else if (telemetry.systemState == SystemState.CONNECTING) {
                         OutlinedButton(
                             onClick = { onIntent(ControllerIntent.DisconnectBleClicked) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
+                            modifier = Modifier.height(32.dp)
                         ) {
-                            Text("Cancel...", color = Color.White, fontSize = 11.sp)
+                            Text(
+                                text = "Cancel...",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
                         }
                     } else {
                         OutlinedButton(
@@ -198,9 +187,14 @@ fun TelemetryHudPanel(
                                 onIntent(ControllerIntent.DisconnectBleClicked)
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
+                            modifier = Modifier.height(32.dp)
                         ) {
-                            Text("Disconnect", color = Color.White, fontSize = 11.sp)
+                            Text(
+                                text = "Disconnect",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -414,40 +408,54 @@ fun TelemetryHudPanel(
 
     // Emergency Stop Lock Modal (State Table guard for EMERGENCY_STOP)
     if (telemetry.systemState == SystemState.EMERGENCY_STOP) {
-        AlertDialog(
-            onDismissRequest = { /* Cannot dismiss without explicit operator reset */ },
-            title = {
-                Text(
-                    text = "EMERGENCY STOP ACTIVE",
-                    color = Color(0xFFD32F2F),
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = telemetry.alertMessage
-                            ?: "All motor outputs have been forced to zero ([0, 0] x3 transmitted). Verify floor safety before resetting."
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Motor Output: PWM_L = 0, PWM_R = 0",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        manualLeftPwm = 0f
-                        manualRightPwm = 0f
-                        onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF388E3C))
-                ) {
-                    Text("Reset Emergency Stop")
-                }
+        EmergencyStopModal(
+            telemetry = telemetry,
+            onAcknowledge = {
+                manualLeftPwm = 0f
+                manualRightPwm = 0f
+                onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
             }
         )
     }
+}
+
+/**
+ * High-priority Emergency Stop lock modal dialog that cannot be dismissed without explicit operator reset.
+ */
+@Composable
+fun EmergencyStopModal(
+    telemetry: TelemetrySnapshot,
+    onAcknowledge: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { /* Cannot dismiss without explicit operator reset */ },
+        title = {
+            Text(
+                text = "EMERGENCY STOP ACTIVE",
+                color = Color(0xFFD32F2F),
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = telemetry.alertMessage
+                        ?: "All motor outputs have been forced to zero ([0, 0] x3 transmitted). Verify floor safety before resetting."
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Motor Output: PWM_L = 0, PWM_R = 0",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAcknowledge,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF388E3C))
+            ) {
+                Text("Reset Emergency Stop")
+            }
+        }
+    )
 }

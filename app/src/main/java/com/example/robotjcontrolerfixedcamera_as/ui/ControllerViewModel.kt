@@ -72,6 +72,7 @@ class ControllerViewModel(
 
     private var hasInitializedDefaultFrameSize = calibrationRepository.hasSavedCalibration()
     private var isHomographyCalibrated: Boolean = true
+    private var preEditCalibration: HomographyCalibration? = null
 
     private val navigationCoordinator = ClosedLoopNavigationCoordinator(
         scope = viewModelScope,
@@ -385,42 +386,73 @@ class ControllerViewModel(
     }
 
     /**
-     * Toggles interactive 4-corner floor calibration mode on/off (FR-HOM-02 / FR-014).
-     * If triggered while NAVIGATING, halts motors and clears active Point B navigation first.
+     * Toggles interactive 4-corner floor calibration mode on/off (FR-HOM-02 / FR-014 / FR-001 / FR-008).
+     * If triggered while NAVIGATING or TRACKING_LOST, halts motors and clears active Point B navigation first.
+     * If triggered while already recalibrating ("Cancel"), reverts unsaved handle edits and exits full-screen mode.
      */
     private fun handleToggleRecalibrate() {
-        val currentState = stateMachine.state.value
-        if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
-            navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
-            stateMachine.onRecalibrateRequested()
-            val stopCmd = MotorCommand.stop(clockMs())
-            _telemetry.update { it.copy(lastMotorCommand = stopCmd) }
-        } else if (currentState == SystemState.READY_CALIBRATED || currentState == SystemState.ARRIVED) {
-            stateMachine.onRecalibrateRequested()
-        }
-
         val enteringRecalibrate = !_telemetry.value.isRecalibrating
         if (enteringRecalibrate) {
-            _waypoints.value = NavigationWaypoints()
-        }
-        _editingCornersPx.value = _calibration.value.imageCornersPx
-        _telemetry.update { current ->
-            current.copy(
-                isRecalibrating = enteringRecalibrate,
-                distanceToTargetMeters = if (enteringRecalibrate) null else current.distanceToTargetMeters,
-                alertMessage = if (enteringRecalibrate) {
-                    "Drag P0..P3 handles to floor corners, then tap Confirm Quad."
-                } else {
-                    "Calibration editing cancelled. Tap inside the floor quad to set Point B."
+            val currentState = stateMachine.state.value
+            if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
+                navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
+                stateMachine.onRecalibrateRequested()
+                val stopCmd = MotorCommand.stop(clockMs())
+                _telemetry.update {
+                    it.copy(
+                        systemState = stateMachine.state.value,
+                        lastMotorCommand = stopCmd,
+                        trackingLostRemainingMs = 0L
+                    )
                 }
-            )
+            } else if (currentState == SystemState.READY_CALIBRATED || currentState == SystemState.ARRIVED) {
+                stateMachine.onRecalibrateRequested()
+            }
+
+            preEditCalibration = _calibration.value
+            _waypoints.value = NavigationWaypoints()
+            _editingCornersPx.value = _calibration.value.imageCornersPx
+            _telemetry.update { current ->
+                current.copy(
+                    systemState = stateMachine.state.value,
+                    isRecalibrating = true,
+                    distanceToTargetMeters = null,
+                    alertMessage = "Drag P0..P3 handles to floor corners, then tap Confirm Quad."
+                )
+            }
+        } else {
+            val restoredCal = preEditCalibration ?: _calibration.value
+            preEditCalibration = null
+            _calibration.value = restoredCal
+            _editingCornersPx.value = restoredCal.imageCornersPx
+            groundPoseSmoother.reset()
+
+            if (stateMachine.state.value == SystemState.IDLE_UNSET && isHomographyCalibrated) {
+                stateMachine.onCalibrationAndWaypointsConfirmed(
+                    isHomographyValid = true,
+                    areWaypointsInBounds = true
+                )
+            }
+
+            _telemetry.update { current ->
+                current.copy(
+                    systemState = stateMachine.state.value,
+                    isRecalibrating = false,
+                    alertMessage = "Calibration editing cancelled. Tap inside the floor quad to set Point B."
+                )
+            }
         }
     }
 
     private fun handleUpdateCalibrationHandle(index: Int, newPointPx: Point2D) {
         if (index !in 0..3) return
+        val (frameW, frameH) = _analyzedFrameSize.value
+        val clampedPt = Point2D(
+            x = newPointPx.x.coerceIn(0.0, frameW.coerceAtLeast(1).toDouble()),
+            y = newPointPx.y.coerceIn(0.0, frameH.coerceAtLeast(1).toDouble())
+        )
         val updatedCorners = _editingCornersPx.value.toMutableList().apply {
-            this[index] = newPointPx
+            this[index] = clampedPt
         }
         _editingCornersPx.value = updatedCorners
 
@@ -443,6 +475,7 @@ class ControllerViewModel(
         if (!HomographyMath.isStrictlyConvexQuad(corners)) {
             _telemetry.update { current ->
                 current.copy(
+                    isRecalibrating = true,
                     alertMessage = "Invalid calibration quad: corners P0..P3 must form a convex quadrilateral."
                 )
             }
@@ -457,6 +490,7 @@ class ControllerViewModel(
             )
             _calibration.value = savedCal
             _editingCornersPx.value = savedCal.imageCornersPx
+            preEditCalibration = null
             isHomographyCalibrated = true
             groundPoseSmoother.reset()
 
@@ -471,6 +505,7 @@ class ControllerViewModel(
 
             _telemetry.update { current ->
                 current.copy(
+                    systemState = stateMachine.state.value,
                     isRecalibrating = false,
                     alertMessage = "Floor calibrated (%.1fm x %.1fm). Tap inside the floor quad to drive to Point B.".format(
                         savedCal.floorWidthMeters,
@@ -480,7 +515,10 @@ class ControllerViewModel(
             }
         } catch (e: IllegalArgumentException) {
             _telemetry.update { current ->
-                current.copy(alertMessage = e.message ?: "Failed to compute floor homography.")
+                current.copy(
+                    isRecalibrating = true,
+                    alertMessage = e.message ?: "Failed to compute floor homography."
+                )
             }
         }
     }
@@ -493,6 +531,7 @@ class ControllerViewModel(
         )
         _calibration.value = resetCal
         _editingCornersPx.value = resetCal.imageCornersPx
+        preEditCalibration = resetCal
         groundPoseSmoother.reset()
 
         if (stateMachine.state.value == SystemState.READY_CALIBRATED) {
@@ -501,6 +540,7 @@ class ControllerViewModel(
 
         _telemetry.update { current ->
             current.copy(
+                systemState = stateMachine.state.value,
                 alertMessage = "Calibration reset to default inset corners."
             )
         }
