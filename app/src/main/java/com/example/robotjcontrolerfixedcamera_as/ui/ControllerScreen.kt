@@ -51,7 +51,7 @@ import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMod
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer
-import com.example.robotjcontrolerfixedcamera_as.vision.OpenCvCatDetector
+import com.example.robotjcontrolerfixedcamera_as.vision.MlCatDetector
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
@@ -85,9 +85,13 @@ fun ControllerScreen(
         }
     }
 
-    val frameAnalyzer = remember(viewModel, context) {
+    val mlCatDetector = remember(context) {
+        MlCatDetector(appContext = context.applicationContext)
+    }
+
+    val frameAnalyzer = remember(viewModel, mlCatDetector) {
         CameraFrameAnalyzer(
-            catDetector = OpenCvCatDetector(appContext = context.applicationContext),
+            catDetector = mlCatDetector,
             onFrameProcessed = { marker, fps, width, height ->
                 viewModel.onVisionFrameProcessed(marker, fps, width, height)
             },
@@ -198,6 +202,7 @@ fun ControllerScreen(
                 val provider = ProcessCameraProvider.getInstance(context).get()
                 provider.unbindAll()
             } catch (_: Exception) {}
+            mlCatDetector.close()
             cameraExecutor.shutdown()
         }
     }
