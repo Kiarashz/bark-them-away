@@ -47,9 +47,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
+import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer
+import com.example.robotjcontrolerfixedcamera_as.vision.OpenCvCatDetector
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
@@ -83,10 +85,14 @@ fun ControllerScreen(
         }
     }
 
-    val frameAnalyzer = remember(viewModel) {
+    val frameAnalyzer = remember(viewModel, context) {
         CameraFrameAnalyzer(
+            catDetector = OpenCvCatDetector(appContext = context.applicationContext),
             onFrameProcessed = { marker, fps, width, height ->
                 viewModel.onVisionFrameProcessed(marker, fps, width, height)
+            },
+            onCatDetected = { detectedCat ->
+                viewModel.onCatDetectionProcessed(detectedCat)
             }
         )
     }
@@ -94,6 +100,12 @@ fun ControllerScreen(
     LaunchedEffect(thermalPolicy) {
         frameAnalyzer.minFrameIntervalMs = thermalPolicy.minFrameIntervalMs
         frameAnalyzer.activeRoiPx = thermalPolicy.detectionRoiBounds?.toAndroidRect()
+    }
+
+    LaunchedEffect(telemetry.targetingMode, telemetry.isRecalibrating) {
+        frameAnalyzer.isCatDetectionEnabled =
+            telemetry.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION &&
+                !telemetry.isRecalibrating
     }
 
     val previewView = remember {
@@ -227,6 +239,8 @@ fun ControllerScreen(
                         isRecalibrating = telemetry.isRecalibrating,
                         floorWidthMeters = calibration.floorWidthMeters,
                         floorHeightMeters = calibration.floorHeightMeters,
+                        targetingMode = telemetry.targetingMode,
+                        detectedCat = telemetry.detectedCat,
                         onUpdateCalibrationHandle = { idx, newPt ->
                             viewModel.onIntent(ControllerIntent.UpdateCalibrationHandle(idx, newPt))
                         },

@@ -22,9 +22,11 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
+import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import kotlin.math.PI
@@ -62,6 +64,8 @@ fun CameraOverlayCanvas(
     isRecalibrating: Boolean = false,
     floorWidthMeters: Double = 2.0,
     floorHeightMeters: Double = 1.5,
+    targetingMode: PointBTargetingMode = PointBTargetingMode.MANUAL,
+    detectedCat: DetectedCat? = null,
     onUpdateCalibrationHandle: ((index: Int, newPointPx: Point2D) -> Unit)? = null,
     onScreenTappedForWaypoint: ((tapPointPx: Point2D) -> Unit)? = null
 ) {
@@ -390,6 +394,62 @@ fun CameraOverlayCanvas(
                     waypointLabelPaint
                 )
             }
+        }
+
+        // 2b. Draw Detected Cat Bounding Box, Ground Contact Anchor & "CAT" Label in Auto Mode (FR-009)
+        if (targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION && detectedCat != null) {
+            val box = detectedCat.boundingBoxPx
+            val topLeftScreen = mapPoint(Point2D(box.left, box.top))
+            val bottomRightScreen = mapPoint(Point2D(box.right, box.bottom))
+            val groundAnchorScreen = mapPoint(detectedCat.groundContactPx)
+
+            val boxPath = Path().apply {
+                moveTo(topLeftScreen.x, topLeftScreen.y)
+                lineTo(bottomRightScreen.x, topLeftScreen.y)
+                lineTo(bottomRightScreen.x, bottomRightScreen.y)
+                lineTo(topLeftScreen.x, bottomRightScreen.y)
+                close()
+            }
+
+            drawPath(
+                path = boxPath,
+                color = Color(0x28FF6D00),
+                style = Fill
+            )
+            drawPath(
+                path = boxPath,
+                color = Color(0xFFFF6D00),
+                style = Stroke(width = 5f)
+            )
+
+            // Ground-contact anchor point projected into floor coordinates
+            drawCircle(
+                color = Color(0xFFFF6D00),
+                radius = 10f,
+                center = groundAnchorScreen
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 4f,
+                center = groundAnchorScreen
+            )
+
+            val catFloor = detectedCat.floorPositionMeters
+            val catLabel = if (catFloor != null) {
+                "CAT %.0f%% • (%.2fm, %.2fm)".format(
+                    detectedCat.confidence * 100f,
+                    catFloor.x,
+                    catFloor.y
+                )
+            } else {
+                "CAT %.0f%%".format(detectedCat.confidence * 100f)
+            }
+            drawContext.canvas.nativeCanvas.drawText(
+                catLabel,
+                topLeftScreen.x.coerceIn(8f, (size.width - 280f).coerceAtLeast(8f)),
+                (topLeftScreen.y - 12f).coerceIn(32f, (size.height - 12f).coerceAtLeast(32f)),
+                labelPaint
+            )
         }
 
         // 3. Draw Detected ArUco Marker Bounding Box, Centroid & Heading Vector (FR-UI-03)

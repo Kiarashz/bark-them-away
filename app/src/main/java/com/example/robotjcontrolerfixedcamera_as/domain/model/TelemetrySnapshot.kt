@@ -17,5 +17,7 @@ data class TelemetrySnapshot(
     val thermalStatusLevel: Int = 0,
     val trackingLostRemainingMs: Long = 0L,
     val isOutOfBoundsFault: Boolean = false,
-    val alertMessage: String? = null
+    val alertMessage: String? = null,
+    val targetingMode: PointBTargetingMode = PointBTargetingMode.MANUAL,
+    val detectedCat: DetectedCat? = null
 )
