@@ -19,5 +19,7 @@ data class TelemetrySnapshot(
     val isOutOfBoundsFault: Boolean = false,
     val alertMessage: String? = null,
     val targetingMode: PointBTargetingMode = PointBTargetingMode.MANUAL,
-    val detectedCat: DetectedCat? = null
+    val detectedCat: DetectedCat? = null,
+    val isRepellentSoundPlaying: Boolean = false,
+    val activeRepellentTrack: String? = null
 )
