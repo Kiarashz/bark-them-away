@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -17,14 +18,17 @@ import kotlinx.coroutines.launch
 /**
  * CameraX ImageAnalysis.Analyzer extracting plane-0 YUV_420_888 luminance bytes without
  * intermediate Bitmap allocation, dispatching ArUco detection onto Dispatchers.Default,
- * smoothing pose via [PoseSmoother], tracking rolling FPS, and guaranteeing deterministic
+ * smoothing pose via [PoseSmoother], tracking rolling FPS, running asynchronous conflated ~5 Hz
+ * cat detection when [isCatDetectionEnabled] is true, and guaranteeing deterministic
  * imageProxy.close() inside try-finally blocks per Constitution Principle I.
  */
 class CameraFrameAnalyzer(
     private val markerDetector: MarkerDetector = OpenCvArUcoDetector(),
+    private val catDetector: CatDetector = OpenCvCatDetector(),
     private val poseSmoother: PoseSmoother = PoseSmoother(),
     private val visionScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    private val onFrameProcessed: (marker: DetectedMarker?, fps: Double, frameWidthPx: Int, frameHeightPx: Int) -> Unit = { _, _, _, _ -> }
+    private val onFrameProcessed: (marker: DetectedMarker?, fps: Double, frameWidthPx: Int, frameHeightPx: Int) -> Unit = { _, _, _, _ -> },
+    private val onCatDetected: (DetectedCat?) -> Unit = {}
 ) : ImageAnalysis.Analyzer {
 
     private val _detectedMarker = MutableStateFlow<DetectedMarker?>(null)
@@ -34,6 +38,7 @@ class CameraFrameAnalyzer(
     val visionFps: StateFlow<Double> = _visionFps.asStateFlow()
 
     private val isProcessing = AtomicBoolean(false)
+    private val isCatProcessing = AtomicBoolean(false)
     private var reusableLumaBuffer = ByteArray(0)
 
     private var frameCountWindow = 0
@@ -46,7 +51,14 @@ class CameraFrameAnalyzer(
     @Volatile
     var minFrameIntervalMs: Long = 0L
 
+    @Volatile
+    var isCatDetectionEnabled: Boolean = false
+
+    @Volatile
+    var minCatDetectionIntervalMs: Long = DEFAULT_CAT_DETECTION_INTERVAL_MS
+
     private var lastAnalyzedTimestampMs: Long = 0L
+    private var lastCatAnalyzedTimestampMs: Long = 0L
 
     override fun analyze(imageProxy: ImageProxy) {
         val nowMs = SystemClock.elapsedRealtime()
@@ -147,6 +159,37 @@ class CameraFrameAnalyzer(
                 _detectedMarker.value = smoothedMarker
                 _visionFps.value = fps
                 onFrameProcessed(smoothedMarker, fps, uprightWidth, uprightHeight)
+
+                // Asynchronous conflated ~5 Hz cat detection path (only when Auto Cat Mode is enabled)
+                if (isCatDetectionEnabled &&
+                    (nowMs - lastCatAnalyzedTimestampMs) >= minCatDetectionIntervalMs &&
+                    isCatProcessing.compareAndSet(false, true)
+                ) {
+                    lastCatAnalyzedTimestampMs = nowMs
+                    val excludedCorners = smoothedMarker?.cornersPx
+                    visionScope.launch {
+                        try {
+                            val uprightLuma = rotateLumaToUpright(
+                                rawBytes = bufferCopy,
+                                rawWidth = rawWidth,
+                                rawHeight = rawHeight,
+                                rotationDegrees = normalizedRot
+                            )
+                            val cat = catDetector.detectCat(
+                                lumaBytes = uprightLuma,
+                                width = uprightWidth,
+                                height = uprightHeight,
+                                timestampMs = nowMs,
+                                excludedMarkerCornersPx = excludedCorners
+                            )
+                            if (isCatDetectionEnabled) {
+                                onCatDetected(cat)
+                            }
+                        } finally {
+                            isCatProcessing.set(false)
+                        }
+                    }
+                }
             } finally {
                 isProcessing.set(false)
             }
@@ -239,5 +282,49 @@ class CameraFrameAnalyzer(
             )
             else -> uprightRoi
         }
+    }
+
+    private fun rotateLumaToUpright(
+        rawBytes: ByteArray,
+        rawWidth: Int,
+        rawHeight: Int,
+        rotationDegrees: Int
+    ): ByteArray {
+        if (rotationDegrees == 0) return rawBytes
+        val out = ByteArray(rawWidth * rawHeight)
+        when (rotationDegrees) {
+            90 -> {
+                val outW = rawHeight
+                for (y in 0 until rawHeight) {
+                    val rowOffset = y * rawWidth
+                    val dstX = rawHeight - 1 - y
+                    for (x in 0 until rawWidth) {
+                        out[x * outW + dstX] = rawBytes[rowOffset + x]
+                    }
+                }
+            }
+            180 -> {
+                val total = rawWidth * rawHeight
+                for (i in 0 until total) {
+                    out[total - 1 - i] = rawBytes[i]
+                }
+            }
+            270 -> {
+                val outW = rawHeight
+                for (y in 0 until rawHeight) {
+                    val rowOffset = y * rawWidth
+                    for (x in 0 until rawWidth) {
+                        val dstY = rawWidth - 1 - x
+                        out[dstY * outW + y] = rawBytes[rowOffset + x]
+                    }
+                }
+            }
+            else -> return rawBytes
+        }
+        return out
+    }
+
+    companion object {
+        private const val DEFAULT_CAT_DETECTION_INTERVAL_MS = 200L
     }
 }

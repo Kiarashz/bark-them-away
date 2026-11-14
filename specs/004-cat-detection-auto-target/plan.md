@@ -9,20 +9,20 @@
 Extend the controller with dual-mode **Point B** destination targeting:
 1. **Default Manual Tap Mode (`PointBTargetingMode.MANUAL`)**: On app launch and whenever `"Connect BLE"` is tapped, the app starts in Manual Mode so users can tap anywhere inside the calibrated floor quad to move the robot around.
 2. **Mode Switch (`TelemetryHudPanel`)**: A visible Material3 switch lets the user toggle between **Manual (Tap Floor)** and **Auto (Cat Detection)** at any time.
-3. **Real-Time On-Device Cat Detection (`TfliteCatDetector` + `CameraFrameAnalyzer`)**: When in `AUTO_CAT_DETECTION` mode, a non-blocking background detector (running a bundled quantized COCO SSD MobileNet V1 TFLite model at ~5 Hz on `Dispatchers.Default`) detects cats in the overhead camera feed without slowing down the 30 FPS ArUco robot tracker.
+3. **Real-Time On-Device Cat Detection (`OpenCvCatDetector` + `CameraFrameAnalyzer`)**: When in `AUTO_CAT_DETECTION` mode, a non-blocking background detector (running OpenCV cascade + multi-scale silhouette/contour detection at ~5 Hz on `Dispatchers.Default`) detects cats in the overhead camera feed without slowing down the 30 FPS ArUco robot tracker.
 4. **Automatic Point B Assignment & Retargeting (`ControllerViewModel`)**: Projects the detected cat's ground-contact point through the floor homography $H$ into floor coordinates $(X_{\text{cat}}, Y_{\text{cat}})$, validates that both the cat and robot are inside the calibrated floor quad, sets **Point B** to the cat's position (with a $15\text{ cm}$ jitter deadband), implies **Point A** from the robot's standing position, and drives the robot toward the cat.
 
 ## Technical Context
 
 **Language/Version**: Kotlin 2.x (JVM target 11)  
-**Primary Dependencies**: AndroidX CameraX, Jetpack Compose Material3, OpenCV Android SDK (`4.10.0`), TensorFlow Lite (`org.tensorflow:tensorflow-lite:2.16.1` with bundled quantized `ssd_mobilenet_v1.tflite` COCO model in `app/src/main/assets/`), Kotlin Coroutines & StateFlow  
-**Storage**: `SharedPreferences` via `CalibrationRepository` for 4-corner homography persistence; bundled TFLite model in APK `assets/`  
+**Primary Dependencies**: AndroidX CameraX, Jetpack Compose Material3, OpenCV Android SDK (`4.10.0` with bundled `haarcascade_frontalcatface_extended.xml` in `app/src/main/assets/`), Kotlin Coroutines & StateFlow  
+**Storage**: `SharedPreferences` via `CalibrationRepository` for 4-corner homography persistence; bundled OpenCV cascade asset in APK `assets/`  
 **Testing**: JUnit 4 + `kotlinx-coroutines-test` (`testDebugUnitTest`)  
 **Target Platform**: Android (`minSdk = 24`, `targetSdk = 37`), verified on Google Pixel 7 Pro + Apitor Robot J  
 **Project Type**: Native Android mobile application (single-module `app`)  
 **Performance Goals**: $\le 80\text{ ms}$ ArUco control loop latency preserved at 30 FPS; asynchronous cat detection at ~5 Hz ($\le 500\text{ ms}$ auto-target lock latency)  
 **Constraints**: Preserve all Constitution safety guards (`300 ms` optical loss stop, `3.0 s` escalation, out-of-bounds immediate E-Stop, persistent `"EMERGENCY STOP"` button); default to `MANUAL` mode on `"Connect BLE"`  
-**Scale/Scope**: New `PointBTargetingMode` and `DetectedCat` domain models, `CatDetector` / `TfliteCatDetector` vision components, async cat detection path in `CameraFrameAnalyzer`, mode switch & auto-targeting in `ControllerViewModel`, `TelemetryHudPanel`, and `CameraOverlayCanvas`, plus JVM unit tests
+**Scale/Scope**: New `PointBTargetingMode` and `DetectedCat` domain models, `CatDetector` / `OpenCvCatDetector` vision components, async cat detection path in `CameraFrameAnalyzer`, mode switch & auto-targeting in `ControllerViewModel`, `TelemetryHudPanel`, and `CameraOverlayCanvas`, plus JVM unit tests
 
 ## Constitution Check
 
@@ -53,7 +53,7 @@ specs/004-cat-detection-auto-target/
 
 ```text
 app/src/main/assets/
-└── ssd_mobilenet_v1.tflite
+└── haarcascade_frontalcatface_extended.xml
 
 app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
 ├── domain/
@@ -64,7 +64,7 @@ app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
 ├── vision/
 │   ├── CameraFrameAnalyzer.kt
 │   ├── CatDetector.kt
-│   └── TfliteCatDetector.kt
+│   └── OpenCvCatDetector.kt
 └── ui/
     ├── CameraOverlayCanvas.kt
     ├── ControllerIntent.kt
@@ -77,7 +77,7 @@ app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
     └── ControllerViewModelCatAutoTargetTest.kt
 ```
 
-**Structure Decision**: Add `DetectedCat` and `PointBTargetingMode` under `domain/model/`, `CatDetector` and `TfliteCatDetector` under `vision/` (with the quantized COCO SSD MobileNet V1 model in `app/src/main/assets/`), and integrate mode switching and visual overlays into `ui/`.
+**Structure Decision**: Add `DetectedCat` and `PointBTargetingMode` under `domain/model/`, `CatDetector` and `OpenCvCatDetector` under `vision/` (with `haarcascade_frontalcatface_extended.xml` in `app/src/main/assets/`), and integrate mode switching and visual overlays into `ui/`.
 
 ## Complexity Tracking
 

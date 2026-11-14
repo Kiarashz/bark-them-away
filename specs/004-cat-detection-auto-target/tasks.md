@@ -25,9 +25,9 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 **Purpose**: Define `PointBTargetingMode` (`MANUAL`, `AUTO_CAT_DETECTION`), `DetectedCat` (`CatBoundingBoxPx`), and extend `TelemetrySnapshot` and `ControllerIntent`
 
-- [ ] T001 [P] Create `PointBTargetingMode` enum (`MANUAL`, `AUTO_CAT_DETECTION`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/PointBTargetingMode.kt`
-- [ ] T002 [P] Create `CatBoundingBoxPx` (`left`, `top`, `right`, `bottom` clamped to `[0..frameWidthPx, 0..frameHeightPx]`, `right > left`, `bottom > top`) and `DetectedCat` data class (`boundingBoxPx`, `groundContactPx` at `x = (left + right) / 2.0, y = bottom * 0.9 + top * 0.1`, `confidence` in `[0.0f, 1.0f]` with `MIN_CAT_CONFIDENCE = 0.45f`, `timestampMs`, `frameWidthPx > 0`, `frameHeightPx > 0`, `floorPositionMeters: Point2D? = null`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/DetectedCat.kt`
-- [ ] T003 Extend `TelemetrySnapshot` with `targetingMode: PointBTargetingMode = PointBTargetingMode.MANUAL` and `detectedCat: DetectedCat? = null` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/TelemetrySnapshot.kt` and add `data class TargetingModeChanged(val mode: PointBTargetingMode) : ControllerIntent` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerIntent.kt`
+- [X] T001 [P] Create `PointBTargetingMode` enum (`MANUAL`, `AUTO_CAT_DETECTION`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/PointBTargetingMode.kt`
+- [X] T002 [P] Create `CatBoundingBoxPx` (`left`, `top`, `right`, `bottom` clamped to `[0..frameWidthPx, 0..frameHeightPx]`, `right > left`, `bottom > top`) and `DetectedCat` data class (`boundingBoxPx`, `groundContactPx` at `x = (left + right) / 2.0, y = bottom * 0.9 + top * 0.1`, `confidence` in `[0.0f, 1.0f]` with `MIN_CAT_CONFIDENCE = 0.45f`, `timestampMs`, `frameWidthPx > 0`, `frameHeightPx > 0`, `floorPositionMeters: Point2D? = null`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/DetectedCat.kt`
+- [X] T003 Extend `TelemetrySnapshot` with `targetingMode: PointBTargetingMode = PointBTargetingMode.MANUAL` and `detectedCat: DetectedCat? = null` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/TelemetrySnapshot.kt` and add `data class TargetingModeChanged(val mode: PointBTargetingMode) : ControllerIntent` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerIntent.kt`
 
 ---
 
@@ -37,8 +37,8 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 **⚠️ CRITICAL**: Must be complete before user story implementation begins
 
-- [ ] T004 [P] Create `CatDetector` functional interface accepting upright frame luminance/pixel data, dimensions, timestamp, and excluded ArUco marker corners in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CatDetector.kt`
-- [ ] T005 Implement `OpenCvCatDetector` (with bundled cascade/detector asset in `app/src/main/assets/haarcascade_frontalcatface_extended.xml` and multi-scale upright/silhouette fallback, excluding the robot's ArUco marker region) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/OpenCvCatDetector.kt`
+- [X] T004 [P] Create `CatDetector` functional interface accepting upright frame luminance/pixel data, dimensions, timestamp, and excluded ArUco marker corners in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CatDetector.kt`
+- [X] T005 Implement `OpenCvCatDetector` (with bundled cascade/detector asset in `app/src/main/assets/haarcascade_frontalcatface_extended.xml` and multi-scale upright/silhouette fallback, excluding the robot's ArUco marker region) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/OpenCvCatDetector.kt`
 
 **Checkpoint**: Domain models and `CatDetector` vision contract ready
 
@@ -54,13 +54,13 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T006 [P] [US1] Write unit tests verifying `targetingMode` defaults to `PointBTargetingMode.MANUAL` on launch and resets to `MANUAL` upon `ConnectBleClicked`, manual tap-to-drive works in `MANUAL` mode while ignoring cat detections, and `TargetingModeChanged` toggles between `MANUAL` and `AUTO_CAT_DETECTION` in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt`
+- [X] T006 [P] [US1] Write unit tests verifying `targetingMode` defaults to `PointBTargetingMode.MANUAL` on launch and resets to `MANUAL` upon `ConnectBleClicked`, manual tap-to-drive works in `MANUAL` mode while ignoring cat detections, and `TargetingModeChanged` toggles between `MANUAL` and `AUTO_CAT_DETECTION` in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt`
 
 ### Implementation for User Story 1
 
-- [ ] T007 [P] [US1] Add the **Point B Targeting Mode** switch bar (`"Point B Mode: MANUAL (Tap Floor)"` vs. `"Point B Mode: AUTO (Cat Detection)"` with a Material3 `Switch`) to `TelemetryHudPanel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
-- [ ] T008 [US1] Implement `TargetingModeChanged` intent handling and reset `targetingMode = PointBTargetingMode.MANUAL` on `ConnectBleClicked` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [ ] T009 [US1] Wire `telemetry.targetingMode` to `CameraFrameAnalyzer.isCatDetectionEnabled` and `CameraOverlayCanvas` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T007 [P] [US1] Add the **Point B Targeting Mode** switch bar (`"Point B Mode: MANUAL (Tap Floor)"` vs. `"Point B Mode: AUTO (Cat Detection)"` with a Material3 `Switch`) to `TelemetryHudPanel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T008 [US1] Implement `TargetingModeChanged` intent handling and reset `targetingMode = PointBTargetingMode.MANUAL` on `ConnectBleClicked` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T009 [US1] Wire `telemetry.targetingMode` to `CameraFrameAnalyzer.isCatDetectionEnabled` and `CameraOverlayCanvas` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
 
 **Checkpoint**: User Story 1 (MVP) is complete and independently testable
 
@@ -74,12 +74,12 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T010 [P] [US2] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt` verifying auto Point B assignment (`pointBMeters = catFloorPos`, implied `pointAMeters = robotPose.positionMeters`), immediate `NAVIGATING` transition, $0.15\text{ m}$ ($15\text{ cm}$) retargeting deadband suppression vs. retargeting when the cat moves $\ge 0.15\text{ m}$, and diagnostic `alertMessage` when BLE is disconnected, robot is missing/out of bounds, or cat is outside `[0..floorW, 0..floorH]`
+- [X] T010 [P] [US2] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt` verifying auto Point B assignment (`pointBMeters = catFloorPos`, implied `pointAMeters = robotPose.positionMeters`), immediate `NAVIGATING` transition, $0.15\text{ m}$ ($15\text{ cm}$) retargeting deadband suppression vs. retargeting when the cat moves $\ge 0.15\text{ m}$, and diagnostic `alertMessage` when BLE is disconnected, robot is missing/out of bounds, or cat is outside `[0..floorW, 0..floorH]`
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Update `CameraFrameAnalyzer` to run asynchronous conflated cat detection (`minCatDetectionIntervalMs = 200L`, `isCatProcessing` atomic guard) on `Dispatchers.Default` only when `isCatDetectionEnabled == true`, passing detected cats to `onCatDetected` without blocking 30 FPS ArUco tracking in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`
-- [ ] T012 [US2] Implement `onCatDetectionProcessed(detectedCat: DetectedCat?)` in `ControllerViewModel` to project `groundContactPx` through `homographySolver.imageToFloor`, validate BLE connection, robot visibility/bounds, and cat floor bounds (`[0.0..floorWidthMeters, 0.0..floorHeightMeters]`), enforce the $0.15\text{ m}$ retargeting deadband (`CAT_RETARGET_DEADBAND_METERS = 0.15`), and start/update `ClosedLoopNavigationCoordinator` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T011 [US2] Update `CameraFrameAnalyzer` to run asynchronous conflated cat detection (`minCatDetectionIntervalMs = 200L`, `isCatProcessing` atomic guard) on `Dispatchers.Default` only when `isCatDetectionEnabled == true`, passing detected cats to `onCatDetected` without blocking 30 FPS ArUco tracking in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`
+- [X] T012 [US2] Implement `onCatDetectionProcessed(detectedCat: DetectedCat?)` in `ControllerViewModel` to project `groundContactPx` through `homographySolver.imageToFloor`, validate BLE connection, robot visibility/bounds, and cat floor bounds (`[0.0..floorWidthMeters, 0.0..floorHeightMeters]`), enforce the $0.15\text{ m}$ retargeting deadband (`CAT_RETARGET_DEADBAND_METERS = 0.15`), and start/update `ClosedLoopNavigationCoordinator` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
 
 **Checkpoint**: User Stories 1 and 2 are complete and independently verified
 
@@ -93,8 +93,8 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 ### Implementation for User Story 3
 
-- [ ] T013 [P] [US3] Update `CameraOverlayCanvas` to draw the detected cat bounding box (`#FF6D00`), ground contact anchor point, and `"CAT %.0f%% • (%.2fm, %.2fm)"` label when `targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION` and `detectedCat != null` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
-- [ ] T014 [US3] Update `ControllerViewModel` so switching from `AUTO_CAT_DETECTION` to `MANUAL` stops `ClosedLoopNavigationCoordinator`, zeroes motors, clears `detectedCat` and `NavigationWaypoints`, and tapping the screen while in `AUTO_CAT_DETECTION` displays `"Auto (Cat) mode is active — switch to Manual mode to tap Point B on the screen."` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T013 [P] [US3] Update `CameraOverlayCanvas` to draw the detected cat bounding box (`#FF6D00`), ground contact anchor point, and `"CAT %.0f%% • (%.2fm, %.2fm)"` label when `targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION` and `detectedCat != null` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
+- [X] T014 [US3] Update `ControllerViewModel` so switching from `AUTO_CAT_DETECTION` to `MANUAL` stops `ClosedLoopNavigationCoordinator`, zeroes motors, clears `detectedCat` and `NavigationWaypoints`, and tapping the screen while in `AUTO_CAT_DETECTION` displays `"Auto (Cat) mode is active — switch to Manual mode to tap Point B on the screen."` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
 
 **Checkpoint**: All 3 User Stories are complete and integrated
 
@@ -104,8 +104,8 @@ description: "Task list for Automatic Cat Detection & Mode-Switched Point B Targ
 
 **Purpose**: Full unit test suite verification and debug APK build gate
 
-- [ ] T015 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
-- [ ] T016 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/004-cat-detection-auto-target/quickstart.md`
+- [X] T015 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T016 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/004-cat-detection-auto-target/quickstart.md`
 
 ---
 

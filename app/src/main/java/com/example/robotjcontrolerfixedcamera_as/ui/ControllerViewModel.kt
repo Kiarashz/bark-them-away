@@ -8,11 +8,13 @@ import com.example.robotjcontrolerfixedcamera_as.control.ClosedLoopNavigationCoo
 import com.example.robotjcontrolerfixedcamera_as.control.OpticalWatchdog
 import com.example.robotjcontrolerfixedcamera_as.control.PidMotionController
 import com.example.robotjcontrolerfixedcamera_as.control.WatchdogAction
+import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import com.example.robotjcontrolerfixedcamera_as.domain.model.HomographyCalibration
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
 import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
+import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
@@ -93,9 +95,15 @@ class ControllerViewModel(
                 }
                 val message = when {
                     watchdog?.alertMessage != null -> watchdog.alertMessage
-                    tickUpdate.isArrived -> "ARRIVED at Point B (within %.0f cm)! Tap anywhere on the floor to send robot to a new Point B.".format(
-                        _waypoints.value.toleranceRadiusMeters * 100.0
-                    )
+                    tickUpdate.isArrived -> if (current.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION) {
+                        "ARRIVED at Cat Point B (within %.0f cm)! Scanning for next cat movement...".format(
+                            _waypoints.value.toleranceRadiusMeters * 100.0
+                        )
+                    } else {
+                        "ARRIVED at Point B (within %.0f cm)! Tap anywhere on the floor to send robot to a new Point B.".format(
+                            _waypoints.value.toleranceRadiusMeters * 100.0
+                        )
+                    }
                     tickUpdate.isPivotingInPlace -> "Pivoting in place (|Δθ| = %.0f°) to align with Point B...".format(
                         kotlin.math.abs(tickUpdate.headingErrorDeg)
                     )
@@ -202,6 +210,9 @@ class ControllerViewModel(
                 floorWidthMeters = floorW,
                 floorHeightMeters = floorH
             )
+        } ?: run {
+            groundPoseSmoother.reset()
+            null
         }
 
         val activeWaypoints = _waypoints.value
@@ -311,6 +322,7 @@ class ControllerViewModel(
             )
             ControllerIntent.ResetCalibrationClicked -> handleResetCalibration()
             is ControllerIntent.ScreenTappedForWaypoint -> handleScreenTappedForWaypoint(intent.tapPointPx)
+            is ControllerIntent.TargetingModeChanged -> handleTargetingModeChanged(intent.mode)
             ControllerIntent.EmergencyStopClicked -> handleEmergencyStop()
             ControllerIntent.AcknowledgeEmergencyStopClicked -> handleAcknowledgeEmergencyStop()
         }
@@ -318,9 +330,14 @@ class ControllerViewModel(
 
     private fun handleConnectBle() {
         if (!stateMachine.onConnectRequested(bleEnabled = true)) return
+        // Always default to MANUAL mode whenever "Connect BLE" is tapped (FR-002, SC-001)
+        _waypoints.value = NavigationWaypoints()
         _telemetry.update {
             it.copy(
                 systemState = stateMachine.state.value,
+                targetingMode = PointBTargetingMode.MANUAL,
+                detectedCat = null,
+                distanceToTargetMeters = null,
                 alertMessage = "Connecting to Apitor Robot J..."
             )
         }
@@ -331,7 +348,9 @@ class ControllerViewModel(
                 _telemetry.update { current ->
                     current.copy(
                         systemState = stateMachine.state.value,
-                        alertMessage = "Connected! Tap anywhere inside the calibrated floor quad to send the robot to Point B."
+                        targetingMode = PointBTargetingMode.MANUAL,
+                        detectedCat = null,
+                        alertMessage = "Connected in Manual Mode! Tap anywhere inside the calibrated floor quad to send the robot to Point B, or switch to Auto (Cat) Mode."
                     )
                 }
             } else {
@@ -357,6 +376,7 @@ class ControllerViewModel(
             current.copy(
                 systemState = stateMachine.state.value,
                 bleDeviceName = null,
+                detectedCat = null,
                 distanceToTargetMeters = null,
                 headingErrorDeg = 0.0,
                 crossTrackErrorMeters = 0.0,
@@ -416,6 +436,7 @@ class ControllerViewModel(
                 current.copy(
                     systemState = stateMachine.state.value,
                     isRecalibrating = true,
+                    detectedCat = null,
                     distanceToTargetMeters = null,
                     alertMessage = "Drag P0..P3 handles to floor corners, then tap Confirm Quad."
                 )
@@ -547,12 +568,246 @@ class ControllerViewModel(
     }
 
     /**
+     * Switches between Manual Tap Mode (PointBTargetingMode.MANUAL) and Auto Cat-Detection Mode
+     * (PointBTargetingMode.AUTO_CAT_DETECTION) per FR-001, FR-003, FR-010.
+     */
+    private fun handleTargetingModeChanged(newMode: PointBTargetingMode) {
+        val previousMode = _telemetry.value.targetingMode
+        if (previousMode == newMode) return
+
+        when (newMode) {
+            PointBTargetingMode.MANUAL -> {
+                // Switching from AUTO_CAT_DETECTION -> MANUAL immediately stops auto-retargeting,
+                // halts any active auto-navigation, clears auto-assigned Point B, and restores manual tap play (FR-010)
+                val currentState = stateMachine.state.value
+                val stopCmd = MotorCommand.stop(clockMs())
+                if (currentState == SystemState.NAVIGATING ||
+                    currentState == SystemState.TRACKING_LOST ||
+                    currentState == SystemState.ARRIVED
+                ) {
+                    navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
+                    stateMachine.onResetNavigation(isCalibratedAndWaypointsValid = isHomographyCalibrated)
+                }
+                _waypoints.value = NavigationWaypoints()
+                _telemetry.update { current ->
+                    current.copy(
+                        systemState = stateMachine.state.value,
+                        targetingMode = PointBTargetingMode.MANUAL,
+                        detectedCat = null,
+                        distanceToTargetMeters = null,
+                        headingErrorDeg = 0.0,
+                        crossTrackErrorMeters = 0.0,
+                        lastMotorCommand = stopCmd,
+                        alertMessage = "Switched to Manual Mode — tap anywhere inside the floor quad to set Point B."
+                    )
+                }
+            }
+
+            PointBTargetingMode.AUTO_CAT_DETECTION -> {
+                _telemetry.update { current ->
+                    current.copy(
+                        targetingMode = PointBTargetingMode.AUTO_CAT_DETECTION,
+                        detectedCat = null,
+                        alertMessage = "Auto (Cat) Mode enabled — scanning for cat inside calibrated floor area..."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Evaluates asynchronous ~5 Hz cat detection outputs when in [PointBTargetingMode.AUTO_CAT_DETECTION]
+     * (FR-005, FR-006, FR-007, FR-008, FR-009):
+     * - Projects `detectedCat.groundContactPx` through active floor homography H into metric floor coordinates.
+     * - Validates preconditions (cat in floor bounds, BLE connected, robot visible and in floor bounds).
+     * - Applies a 0.15 m (15 cm) retargeting deadband so minor bounding-box jitter does not reset PID navigation.
+     * - Automatically sets Point B to the cat's floor position, sets implied Point A to the robot's standing
+     *   position, and starts/updates closed-loop navigation.
+     */
+    fun onCatDetectionProcessed(detectedCat: DetectedCat?) {
+        if (_telemetry.value.targetingMode != PointBTargetingMode.AUTO_CAT_DETECTION ||
+            _telemetry.value.isRecalibrating
+        ) {
+            return
+        }
+
+        if (detectedCat == null) {
+            // If cat leaves camera view mid-navigation, preserve last valid Point B until ARRIVED (Edge Case 4)
+            _telemetry.update { current ->
+                val scanningMsg = if (stateMachine.state.value != SystemState.NAVIGATING &&
+                    stateMachine.state.value != SystemState.TRACKING_LOST &&
+                    current.detectedCat != null
+                ) {
+                    "Auto (Cat) Mode enabled — scanning for cat inside calibrated floor area..."
+                } else {
+                    current.alertMessage
+                }
+                current.copy(
+                    detectedCat = null,
+                    alertMessage = scanningMsg
+                )
+            }
+            return
+        }
+
+        val activeCal = _calibration.value
+        val floorW = activeCal.floorWidthMeters
+        val floorH = activeCal.floorHeightMeters
+        val catFloorPos = homographySolver.imageToFloor(detectedCat.groundContactPx, activeCal.matrixH)
+        val catWithFloorPos = detectedCat.copy(floorPositionMeters = catFloorPos)
+
+        val isCatInsideFloorBounds = catFloorPos.x in 0.0..floorW && catFloorPos.y in 0.0..floorH
+        if (!isCatInsideFloorBounds) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected at (%.2fm, %.2fm), but it is outside the calibrated floor area [0..%.1fm, 0..%.1fm].".format(
+                        catFloorPos.x,
+                        catFloorPos.y,
+                        floorW,
+                        floorH
+                    )
+                )
+            }
+            return
+        }
+
+        val currentState = stateMachine.state.value
+
+        // Precondition 1a: Emergency Stop Lock Check (FR-008)
+        if (currentState == SystemState.EMERGENCY_STOP) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected at (%.2fm, %.2fm), but Emergency Stop is active — reset E-Stop first.".format(
+                        catFloorPos.x,
+                        catFloorPos.y
+                    )
+                )
+            }
+            return
+        }
+
+        // Precondition 1b: BLE Connection Check (FR-008)
+        if (currentState == SystemState.DISCONNECTED ||
+            currentState == SystemState.CONNECTING ||
+            !bleDriver.connectionState.value.isConnected
+        ) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected at (%.2fm, %.2fm) — tap 'Connect BLE' first to chase cat.".format(
+                        catFloorPos.x,
+                        catFloorPos.y
+                    )
+                )
+            }
+            return
+        }
+
+        // Precondition 2: Robot Marker Visibility Check (FR-008)
+        val currentMarker = _detectedMarker.value
+        val currentPose = _telemetry.value.robotPose
+        if (currentMarker == null || currentPose == null || currentState == SystemState.TRACKING_LOST) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected inside floor area, but robot is not found in the camera view."
+                )
+            }
+            return
+        }
+
+        // Precondition 3: Robot Standing Inside Calibrated Floor Area Check (FR-008)
+        if (!currentPose.isWithinBounds) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected, but robot is outside the expected calibrated floor area."
+                )
+            }
+            return
+        }
+
+        // Precondition 4: 0.15 m (15 cm) Retargeting Deadband (FR-007)
+        val existingPointB = _waypoints.value.pointBMeters
+        if (existingPointB != null &&
+            currentState == SystemState.NAVIGATING &&
+            existingPointB.distanceTo(catFloorPos) < CAT_RETARGET_DEADBAND_METERS
+        ) {
+            _telemetry.update { current ->
+                current.copy(detectedCat = catWithFloorPos)
+            }
+            return
+        }
+
+        // Auto-set Point B to cat's floor position, imply Point A from robot's standing position, and start/update navigation (FR-006)
+        val impliedPointA = currentPose.positionMeters
+        val updatedWaypoints = NavigationWaypoints(
+            pointAMeters = impliedPointA,
+            pointBMeters = catFloorPos
+        )
+        _waypoints.value = updatedWaypoints
+
+        if (stateMachine.state.value == SystemState.IDLE_UNSET) {
+            stateMachine.onCalibrationAndWaypointsConfirmed(
+                isHomographyValid = isHomographyCalibrated,
+                areWaypointsInBounds = true
+            )
+        }
+
+        val started = stateMachine.onStartNavigationRequested(
+            isHomographyValid = isHomographyCalibrated,
+            areWaypointsInBounds = true,
+            isPoseVisible = true
+        )
+
+        if (!started) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cannot auto-set Point B from state ${stateMachine.state.value}."
+                )
+            }
+            return
+        }
+
+        val newDistance = impliedPointA.distanceTo(catFloorPos)
+        _telemetry.update { current ->
+            current.copy(
+                systemState = stateMachine.state.value,
+                detectedCat = catWithFloorPos,
+                distanceToTargetMeters = newDistance,
+                alertMessage = "Cat detected at (%.2fm, %.2fm) — auto-driving to Point B!".format(
+                    catFloorPos.x,
+                    catFloorPos.y
+                )
+            )
+        }
+
+        navigationCoordinator.startNavigationLoop(
+            poseProvider = { _telemetry.value.robotPose },
+            waypointsProvider = { _waypoints.value }
+        )
+    }
+
+    /**
      * Evaluates a direct tap on the camera preview screen to set Point B (destination)
      * and immediately start or retarget autonomous navigation from the robot's current
      * standing position (implied Point A) per FR-003..FR-009.
      */
     private fun handleScreenTappedForWaypoint(tapPointPx: Point2D) {
         if (_telemetry.value.isRecalibrating) {
+            return
+        }
+
+        // In AUTO_CAT_DETECTION mode, manual screen taps do not overwrite Point B and prompt operator to switch modes (US3)
+        if (_telemetry.value.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Auto (Cat) mode is active — switch to Manual mode to tap Point B on the screen."
+                )
+            }
             return
         }
 
@@ -683,6 +938,7 @@ class ControllerViewModel(
         _telemetry.update { current ->
             current.copy(
                 isRecalibrating = false,
+                detectedCat = null,
                 distanceToTargetMeters = null,
                 lastMotorCommand = stopCmd,
                 alertMessage = "EMERGENCY STOP ACTIVE — Motors halted ([0, 0] x3 sent)."
@@ -719,5 +975,6 @@ class ControllerViewModel(
     companion object {
         private const val DEFAULT_FRAME_WIDTH = 960
         private const val DEFAULT_FRAME_HEIGHT = 1280
+        const val CAT_RETARGET_DEADBAND_METERS = 0.15
     }
 }

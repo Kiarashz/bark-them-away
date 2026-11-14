@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,11 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
+import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
 import kotlin.math.roundToInt
@@ -197,6 +201,87 @@ fun TelemetryHudPanel(
                             )
                         }
                     }
+                }
+            }
+
+            // Point B Targeting Mode Switch Bar (FR-001, FR-002, FR-003)
+            val isAutoCatMode = telemetry.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = if (isAutoCatMode) Color(0xFF2E1D0E) else Color(0xFF1A242B),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAutoCatMode) {
+                            "Point B Mode: AUTO (Cat Detection)"
+                        } else {
+                            "Point B Mode: MANUAL (Tap Floor)"
+                        },
+                        color = if (isAutoCatMode) Color(0xFFFFB74D) else Color(0xFF80DEEA),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val modeSubtext = if (isAutoCatMode) {
+                        val cat = telemetry.detectedCat
+                        if (cat != null && cat.floorPositionMeters != null) {
+                            "Cat Locked (%.0f%%) at (%.2fm, %.2fm)".format(
+                                cat.confidence * 100f,
+                                cat.floorPositionMeters.x,
+                                cat.floorPositionMeters.y
+                            )
+                        } else {
+                            "Scanning for Cat inside floor quad..."
+                        }
+                    } else {
+                        "Tap anywhere inside floor quad to drive robot"
+                    }
+                    Text(
+                        text = modeSubtext,
+                        color = Color.LightGray,
+                        fontSize = 10.sp
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isAutoCatMode) "Auto (Cat)" else "Manual",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Switch(
+                        checked = isAutoCatMode,
+                        onCheckedChange = { enabled ->
+                            onIntent(
+                                ControllerIntent.TargetingModeChanged(
+                                    if (enabled) {
+                                        PointBTargetingMode.AUTO_CAT_DETECTION
+                                    } else {
+                                        PointBTargetingMode.MANUAL
+                                    }
+                                )
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFFFF6D00),
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFF00897B)
+                        ),
+                        modifier = Modifier
+                            .scale(0.8f)
+                            .height(28.dp)
+                    )
                 }
             }
 
