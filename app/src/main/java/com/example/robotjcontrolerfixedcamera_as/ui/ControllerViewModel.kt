@@ -3,6 +3,8 @@ package com.example.robotjcontrolerfixedcamera_as.ui
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.robotjcontrolerfixedcamera_as.audio.NoOpRepellentSoundPlayer
+import com.example.robotjcontrolerfixedcamera_as.audio.RepellentSoundPlayer
 import com.example.robotjcontrolerfixedcamera_as.ble.BleTransportDriver
 import com.example.robotjcontrolerfixedcamera_as.control.ClosedLoopNavigationCoordinator
 import com.example.robotjcontrolerfixedcamera_as.control.OpticalWatchdog
@@ -25,6 +27,9 @@ import com.example.robotjcontrolerfixedcamera_as.homography.HomographySolver
 import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager
 import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationPolicy
 import com.example.robotjcontrolerfixedcamera_as.vision.PoseSmoother
+import kotlin.random.Random
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +40,7 @@ import kotlinx.coroutines.launch
  * Coordinates operator UI intents, SystemStateMachine transitions, BLE motor actuation,
  * live ArUco marker vision telemetry, 4-point floor homography projection, direct tap-to-drive
  * Point B destination selection (with implied Point A from the robot's standing position),
+ * automatic cat detection targeting with random repellent sound playback (and 15s holdover),
  * 20 Hz closed-loop PID navigation, and real-time TelemetrySnapshot updates.
  */
 class ControllerViewModel(
@@ -46,6 +52,8 @@ class ControllerViewModel(
     private val pidController: PidMotionController = PidMotionController(),
     private val opticalWatchdog: OpticalWatchdog = OpticalWatchdog(),
     private val thermalAdaptationManager: ThermalAdaptationManager = ThermalAdaptationManager(),
+    private val repellentSoundPlayer: RepellentSoundPlayer = NoOpRepellentSoundPlayer,
+    private val random: Random = Random.Default,
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) : ViewModel() {
 
@@ -75,6 +83,8 @@ class ControllerViewModel(
     private var hasInitializedDefaultFrameSize = calibrationRepository.hasSavedCalibration()
     private var isHomographyCalibrated: Boolean = true
     private var preEditCalibration: HomographyCalibration? = null
+    private var repellentHoldoverJob: Job? = null
+    private var lastCatDetectedTimestampMs: Long = 0L
 
     private val navigationCoordinator = ClosedLoopNavigationCoordinator(
         scope = viewModelScope,
@@ -288,9 +298,10 @@ class ControllerViewModel(
     }
 
     /**
-     * Safely halts active autonomous navigation and zeroes motors if the activity is backgrounded.
+     * Safely halts active autonomous navigation, stops repellent audio, and zeroes motors if the activity is backgrounded.
      */
     fun onActivityPaused() {
+        stopRepellentSound()
         val currentState = stateMachine.state.value
         if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
             navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
@@ -331,6 +342,7 @@ class ControllerViewModel(
     private fun handleConnectBle() {
         if (!stateMachine.onConnectRequested(bleEnabled = true)) return
         // Always default to MANUAL mode whenever "Connect BLE" is tapped (FR-002, SC-001)
+        stopRepellentSound()
         _waypoints.value = NavigationWaypoints()
         _telemetry.update {
             it.copy(
@@ -413,6 +425,7 @@ class ControllerViewModel(
     private fun handleToggleRecalibrate() {
         val enteringRecalibrate = !_telemetry.value.isRecalibrating
         if (enteringRecalibrate) {
+            stopRepellentSound()
             val currentState = stateMachine.state.value
             if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
                 navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
@@ -578,7 +591,9 @@ class ControllerViewModel(
         when (newMode) {
             PointBTargetingMode.MANUAL -> {
                 // Switching from AUTO_CAT_DETECTION -> MANUAL immediately stops auto-retargeting,
-                // halts any active auto-navigation, clears auto-assigned Point B, and restores manual tap play (FR-010)
+                // halts any active auto-navigation, stops repellent audio, clears auto-assigned Point B,
+                // and restores manual tap play (FR-010, 005 FR-009)
+                stopRepellentSound()
                 val currentState = stateMachine.state.value
                 val stopCmd = MotorCommand.stop(clockMs())
                 if (currentState == SystemState.NAVIGATING ||
@@ -632,7 +647,8 @@ class ControllerViewModel(
         }
 
         if (detectedCat == null) {
-            // If cat leaves camera view mid-navigation, preserve last valid Point B until ARRIVED (Edge Case 4)
+            // If cat leaves camera view, keep repellent sound playing for 15 seconds after last detection (005 FR-007)
+            // and preserve last valid Point B until ARRIVED (004 Edge Case 4)
             _telemetry.update { current ->
                 val scanningMsg = if (stateMachine.state.value != SystemState.NAVIGATING &&
                     stateMachine.state.value != SystemState.TRACKING_LOST &&
@@ -650,6 +666,29 @@ class ControllerViewModel(
             return
         }
 
+        val currentState = stateMachine.state.value
+
+        // Precondition 1a: Emergency Stop Lock Check (FR-008)
+        if (currentState == SystemState.EMERGENCY_STOP) {
+            val activeCal = _calibration.value
+            val catFloorPos = homographySolver.imageToFloor(detectedCat.groundContactPx, activeCal.matrixH)
+            val catWithFloorPos = detectedCat.copy(floorPositionMeters = catFloorPos)
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected at (%.2fm, %.2fm), but Emergency Stop is active — reset E-Stop first.".format(
+                        catFloorPos.x,
+                        catFloorPos.y
+                    )
+                )
+            }
+            return
+        }
+
+        // Start or refresh loud random repellent sound playback immediately upon cat detection (005 FR-003..FR-008)
+        // Works independently of BLE connection or whether the cat/robot is inside the calibrated floor quad!
+        onCatSightingForRepellentAudio()
+
         val activeCal = _calibration.value
         val floorW = activeCal.floorWidthMeters
         val floorH = activeCal.floorHeightMeters
@@ -666,22 +705,6 @@ class ControllerViewModel(
                         catFloorPos.y,
                         floorW,
                         floorH
-                    )
-                )
-            }
-            return
-        }
-
-        val currentState = stateMachine.state.value
-
-        // Precondition 1a: Emergency Stop Lock Check (FR-008)
-        if (currentState == SystemState.EMERGENCY_STOP) {
-            _telemetry.update { current ->
-                current.copy(
-                    detectedCat = catWithFloorPos,
-                    alertMessage = "Cat detected at (%.2fm, %.2fm), but Emergency Stop is active — reset E-Stop first.".format(
-                        catFloorPos.x,
-                        catFloorPos.y
                     )
                 )
             }
@@ -929,7 +952,62 @@ class ControllerViewModel(
         )
     }
 
+    private fun onCatSightingForRepellentAudio() {
+        lastCatDetectedTimestampMs = clockMs()
+        if (!_telemetry.value.isRepellentSoundPlaying) {
+            startNextRandomRepellentTrack()
+        }
+        repellentHoldoverJob?.cancel()
+        repellentHoldoverJob = viewModelScope.launch {
+            delay(REPELLENT_HOLDOVER_MS)
+            stopRepellentSound()
+        }
+    }
+
+    private fun startNextRandomRepellentTrack() {
+        val tracks = repellentSoundPlayer.availableTracks()
+        if (tracks.isEmpty()) return
+        val selectedTrack = tracks[random.nextInt(tracks.size)]
+        val started = repellentSoundPlayer.playTrack(selectedTrack) {
+            onRepellentTrackCompleted()
+        }
+        if (started) {
+            _telemetry.update { current ->
+                current.copy(
+                    isRepellentSoundPlaying = true,
+                    activeRepellentTrack = selectedTrack
+                )
+            }
+        }
+    }
+
+    private fun onRepellentTrackCompleted() {
+        val snapshot = _telemetry.value
+        if (snapshot.isRepellentSoundPlaying &&
+            snapshot.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION &&
+            !snapshot.isRecalibrating &&
+            stateMachine.state.value != SystemState.EMERGENCY_STOP
+        ) {
+            startNextRandomRepellentTrack()
+        }
+    }
+
+    private fun stopRepellentSound() {
+        repellentHoldoverJob?.cancel()
+        repellentHoldoverJob = null
+        repellentSoundPlayer.stop()
+        if (_telemetry.value.isRepellentSoundPlaying || _telemetry.value.activeRepellentTrack != null) {
+            _telemetry.update { current ->
+                current.copy(
+                    isRepellentSoundPlaying = false,
+                    activeRepellentTrack = null
+                )
+            }
+        }
+    }
+
     private fun handleEmergencyStop() {
+        stopRepellentSound()
         navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
         _waypoints.value = NavigationWaypoints()
         stateMachine.onEmergencyStopPressed()
@@ -967,6 +1045,8 @@ class ControllerViewModel(
     }
 
     override fun onCleared() {
+        stopRepellentSound()
+        repellentSoundPlayer.release()
         navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
         thermalAdaptationManager.releaseWakeLock()
         super.onCleared()
@@ -976,5 +1056,6 @@ class ControllerViewModel(
         private const val DEFAULT_FRAME_WIDTH = 960
         private const val DEFAULT_FRAME_HEIGHT = 1280
         const val CAT_RETARGET_DEADBAND_METERS = 0.15
+        const val REPELLENT_HOLDOVER_MS = 15_000L
     }
 }

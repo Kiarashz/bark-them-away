@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.example.robotjcontrolerfixedcamera_as.audio.AndroidRepellentSoundPlayer
 import com.example.robotjcontrolerfixedcamera_as.ble.AndroidBleGattDriver
 import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
 import com.example.robotjcontrolerfixedcamera_as.homography.SharedPreferencesCalibrationStorage
@@ -23,6 +24,7 @@ import com.example.robotjcontrolerfixedcamera_as.ui.ControllerViewModel
 class MainActivity : ComponentActivity() {
 
     private lateinit var bleDriver: AndroidBleGattDriver
+    private lateinit var repellentSoundPlayer: AndroidRepellentSoundPlayer
     private lateinit var thermalAdaptationManager: ThermalAdaptationManager
     private lateinit var controllerViewModel: ControllerViewModel
     private var hasCameraPermission by mutableStateOf(false)
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
         requestRequiredPermissions()
 
         bleDriver = AndroidBleGattDriver(applicationContext)
+        repellentSoundPlayer = AndroidRepellentSoundPlayer(applicationContext)
         val calibrationRepository = CalibrationRepository(
             storage = SharedPreferencesCalibrationStorage(applicationContext)
         )
@@ -60,7 +63,8 @@ class MainActivity : ComponentActivity() {
         controllerViewModel = ControllerViewModel(
             bleDriver = bleDriver,
             calibrationRepository = calibrationRepository,
-            thermalAdaptationManager = thermalAdaptationManager
+            thermalAdaptationManager = thermalAdaptationManager,
+            repellentSoundPlayer = repellentSoundPlayer
         )
 
         setContent {
@@ -96,6 +100,9 @@ class MainActivity : ComponentActivity() {
         }
         if (::bleDriver.isInitialized) {
             bleDriver.disconnect()
+        }
+        if (::repellentSoundPlayer.isInitialized) {
+            repellentSoundPlayer.release()
         }
         super.onDestroy()
     }

@@ -230,7 +230,16 @@ fun TelemetryHudPanel(
                     )
                     val modeSubtext = if (isAutoCatMode) {
                         val cat = telemetry.detectedCat
-                        if (cat != null && cat.floorPositionMeters != null) {
+                        val soundSuffix = if (telemetry.isRepellentSoundPlaying && telemetry.activeRepellentTrack != null) {
+                            if (cat != null) {
+                                " • 🔊 ${telemetry.activeRepellentTrack}"
+                            } else {
+                                " • 🔊 ${telemetry.activeRepellentTrack} (15s holdover)"
+                            }
+                        } else {
+                            ""
+                        }
+                        val baseCatText = if (cat != null && cat.floorPositionMeters != null) {
                             "Cat Locked (%.0f%%) at (%.2fm, %.2fm)".format(
                                 cat.confidence * 100f,
                                 cat.floorPositionMeters.x,
@@ -239,13 +248,15 @@ fun TelemetryHudPanel(
                         } else {
                             "Scanning for Cat inside floor quad..."
                         }
+                        baseCatText + soundSuffix
                     } else {
                         "Tap anywhere inside floor quad to drive robot"
                     }
                     Text(
                         text = modeSubtext,
-                        color = Color.LightGray,
-                        fontSize = 10.sp
+                        color = if (telemetry.isRepellentSoundPlaying) Color(0xFFFFD54F) else Color.LightGray,
+                        fontSize = 10.sp,
+                        fontWeight = if (telemetry.isRepellentSoundPlaying) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
 
