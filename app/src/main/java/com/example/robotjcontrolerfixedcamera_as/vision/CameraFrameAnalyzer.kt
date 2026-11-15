@@ -52,7 +52,7 @@ class CameraFrameAnalyzer(
     var minFrameIntervalMs: Long = 0L
 
     @Volatile
-    var isCatDetectionEnabled: Boolean = false
+    var isCatDetectionEnabled: Boolean = true
 
     @Volatile
     var minCatDetectionIntervalMs: Long = DEFAULT_CAT_DETECTION_INTERVAL_MS

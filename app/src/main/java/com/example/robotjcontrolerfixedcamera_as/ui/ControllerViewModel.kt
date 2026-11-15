@@ -342,13 +342,12 @@ class ControllerViewModel(
     private fun handleConnectBle() {
         if (!stateMachine.onConnectRequested(bleEnabled = true)) return
         // Always default to MANUAL mode whenever "Connect BLE" is tapped (FR-002, SC-001)
-        stopRepellentSound()
+        // Note: Active cat repellent sound playback is NOT stopped by connecting BLE (007 FR-003, FR-006)
         _waypoints.value = NavigationWaypoints()
         _telemetry.update {
             it.copy(
                 systemState = stateMachine.state.value,
                 targetingMode = PointBTargetingMode.MANUAL,
-                detectedCat = null,
                 distanceToTargetMeters = null,
                 alertMessage = "Connecting to Apitor Robot J..."
             )
@@ -361,7 +360,6 @@ class ControllerViewModel(
                     current.copy(
                         systemState = stateMachine.state.value,
                         targetingMode = PointBTargetingMode.MANUAL,
-                        detectedCat = null,
                         alertMessage = "Connected in Manual Mode! Tap anywhere inside the calibrated floor quad to send the robot to Point B, or switch to Auto (Cat) Mode."
                     )
                 }
@@ -582,7 +580,8 @@ class ControllerViewModel(
 
     /**
      * Switches between Manual Tap Mode (PointBTargetingMode.MANUAL) and Auto Cat-Detection Mode
-     * (PointBTargetingMode.AUTO_CAT_DETECTION) per FR-001, FR-003, FR-010.
+     * (PointBTargetingMode.AUTO_CAT_DETECTION) per FR-001, FR-003, FR-010, and 007 FR-006.
+     * Note: Repellent sound playback and cat detection remain active across both modes (`007 FR-006`).
      */
     private fun handleTargetingModeChanged(newMode: PointBTargetingMode) {
         val previousMode = _telemetry.value.targetingMode
@@ -591,9 +590,8 @@ class ControllerViewModel(
         when (newMode) {
             PointBTargetingMode.MANUAL -> {
                 // Switching from AUTO_CAT_DETECTION -> MANUAL immediately stops auto-retargeting,
-                // halts any active auto-navigation, stops repellent audio, clears auto-assigned Point B,
-                // and restores manual tap play (FR-010, 005 FR-009)
-                stopRepellentSound()
+                // halts any active auto-navigation, clears auto-assigned Point B, and restores
+                // manual tap play, while keeping any active cat repellent sound playing (007 FR-006)
                 val currentState = stateMachine.state.value
                 val stopCmd = MotorCommand.stop(clockMs())
                 if (currentState == SystemState.NAVIGATING ||
@@ -608,7 +606,6 @@ class ControllerViewModel(
                     current.copy(
                         systemState = stateMachine.state.value,
                         targetingMode = PointBTargetingMode.MANUAL,
-                        detectedCat = null,
                         distanceToTargetMeters = null,
                         headingErrorDeg = 0.0,
                         crossTrackErrorMeters = 0.0,
@@ -622,7 +619,6 @@ class ControllerViewModel(
                 _telemetry.update { current ->
                     current.copy(
                         targetingMode = PointBTargetingMode.AUTO_CAT_DETECTION,
-                        detectedCat = null,
                         alertMessage = "Auto (Cat) Mode enabled — scanning for cat inside calibrated floor area..."
                     )
                 }
@@ -631,18 +627,19 @@ class ControllerViewModel(
     }
 
     /**
-     * Evaluates asynchronous ~5 Hz cat detection outputs when in [PointBTargetingMode.AUTO_CAT_DETECTION]
-     * (FR-005, FR-006, FR-007, FR-008, FR-009):
+     * Evaluates asynchronous ~5 Hz cat detection outputs in BOTH [PointBTargetingMode.MANUAL] and
+     * [PointBTargetingMode.AUTO_CAT_DETECTION] modes (007 FR-001..FR-006):
      * - Projects `detectedCat.groundContactPx` through active floor homography H into metric floor coordinates.
-     * - Validates preconditions (cat in floor bounds, BLE connected, robot visible and in floor bounds).
-     * - Applies a 0.15 m (15 cm) retargeting deadband so minor bounding-box jitter does not reset PID navigation.
-     * - Automatically sets Point B to the cat's floor position, sets implied Point A to the robot's standing
-     *   position, and starts/updates closed-loop navigation.
+     * - Sets volume to 100% and plays/sustains a randomly selected repellent `.mp3` track (with 15s holdover)
+     *   in BOTH Manual Mode and Auto Mode whenever a cat is detected (and not in Emergency Stop / Recalibrate).
+     * - In [PointBTargetingMode.MANUAL]: updates `detectedCat` telemetry for the overlay/HUD, but NEVER sets
+     *   Point B or moves the robot (movement in Manual Mode is strictly via user tap inside the calibrated quad).
+     * - In [PointBTargetingMode.AUTO_CAT_DETECTION]: validates preconditions (cat in floor bounds, BLE connected,
+     *   robot visible and in floor bounds), applies the 0.15 m (15 cm) retargeting deadband, and automatically
+     *   sets Point B to the cat's floor position to drive the robot toward the cat.
      */
     fun onCatDetectionProcessed(detectedCat: DetectedCat?) {
-        if (_telemetry.value.targetingMode != PointBTargetingMode.AUTO_CAT_DETECTION ||
-            _telemetry.value.isRecalibrating
-        ) {
+        if (_telemetry.value.isRecalibrating) {
             return
         }
 
@@ -650,7 +647,8 @@ class ControllerViewModel(
             // If cat leaves camera view, keep repellent sound playing for 15 seconds after last detection (005 FR-007)
             // and preserve last valid Point B until ARRIVED (004 Edge Case 4)
             _telemetry.update { current ->
-                val scanningMsg = if (stateMachine.state.value != SystemState.NAVIGATING &&
+                val scanningMsg = if (current.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION &&
+                    stateMachine.state.value != SystemState.NAVIGATING &&
                     stateMachine.state.value != SystemState.TRACKING_LOST &&
                     current.detectedCat != null
                 ) {
@@ -667,12 +665,14 @@ class ControllerViewModel(
         }
 
         val currentState = stateMachine.state.value
+        val activeCal = _calibration.value
+        val floorW = activeCal.floorWidthMeters
+        val floorH = activeCal.floorHeightMeters
+        val catFloorPos = homographySolver.imageToFloor(detectedCat.groundContactPx, activeCal.matrixH)
+        val catWithFloorPos = detectedCat.copy(floorPositionMeters = catFloorPos)
 
         // Precondition 1a: Emergency Stop Lock Check (FR-008)
         if (currentState == SystemState.EMERGENCY_STOP) {
-            val activeCal = _calibration.value
-            val catFloorPos = homographySolver.imageToFloor(detectedCat.groundContactPx, activeCal.matrixH)
-            val catWithFloorPos = detectedCat.copy(floorPositionMeters = catFloorPos)
             _telemetry.update { current ->
                 current.copy(
                     detectedCat = catWithFloorPos,
@@ -685,15 +685,31 @@ class ControllerViewModel(
             return
         }
 
-        // Start or refresh loud random repellent sound playback immediately upon cat detection (005 FR-003..FR-008)
-        // Works independently of BLE connection or whether the cat/robot is inside the calibrated floor quad!
+        // Enforce 100% volume and start/refresh loud random repellent sound playback immediately upon cat detection
+        // in BOTH Manual Mode and Auto Mode (007 FR-001, FR-002, FR-003, FR-005)!
         onCatSightingForRepellentAudio()
 
-        val activeCal = _calibration.value
-        val floorW = activeCal.floorWidthMeters
-        val floorH = activeCal.floorHeightMeters
-        val catFloorPos = homographySolver.imageToFloor(detectedCat.groundContactPx, activeCal.matrixH)
-        val catWithFloorPos = detectedCat.copy(floorPositionMeters = catFloorPos)
+        // In MANUAL mode: play the 100% volume alert sound and display cat telemetry,
+        // but NEVER auto-set Point B or move the robot (007 FR-004, SC-002).
+        if (_telemetry.value.targetingMode == PointBTargetingMode.MANUAL) {
+            _telemetry.update { current ->
+                val manualAlert = if (currentState != SystemState.NAVIGATING &&
+                    currentState != SystemState.TRACKING_LOST
+                ) {
+                    "Cat detected at (%.2fm, %.2fm) — playing alert at 100%% volume! (Manual Mode: tap inside floor quad to move robot)".format(
+                        catFloorPos.x,
+                        catFloorPos.y
+                    )
+                } else {
+                    current.alertMessage
+                }
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = manualAlert
+                )
+            }
+            return
+        }
 
         val isCatInsideFloorBounds = catFloorPos.x in 0.0..floorW && catFloorPos.y in 0.0..floorH
         if (!isCatInsideFloorBounds) {
@@ -954,6 +970,8 @@ class ControllerViewModel(
 
     private fun onCatSightingForRepellentAudio() {
         lastCatDetectedTimestampMs = clockMs()
+        // Always ensure volume is set to 100% upon cat detection (007 FR-001, SC-001)
+        repellentSoundPlayer.setVolumeToMax()
         if (!_telemetry.value.isRepellentSoundPlaying) {
             startNextRandomRepellentTrack()
         }
@@ -967,6 +985,7 @@ class ControllerViewModel(
     private fun startNextRandomRepellentTrack() {
         val tracks = repellentSoundPlayer.availableTracks()
         if (tracks.isEmpty()) return
+        repellentSoundPlayer.setVolumeToMax()
         val selectedTrack = tracks[random.nextInt(tracks.size)]
         val started = repellentSoundPlayer.playTrack(selectedTrack) {
             onRepellentTrackCompleted()
@@ -984,7 +1003,6 @@ class ControllerViewModel(
     private fun onRepellentTrackCompleted() {
         val snapshot = _telemetry.value
         if (snapshot.isRepellentSoundPlaying &&
-            snapshot.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION &&
             !snapshot.isRecalibrating &&
             stateMachine.state.value != SystemState.EMERGENCY_STOP
         ) {
