@@ -62,8 +62,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.opencv.android)
-    implementation(libs.mlkit.objectdetection)
-    implementation(libs.mlkit.image.labeling)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 

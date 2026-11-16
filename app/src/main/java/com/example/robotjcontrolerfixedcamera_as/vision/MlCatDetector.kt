@@ -3,24 +3,24 @@ package com.example.robotjcontrolerfixedcamera_as.vision
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Rect
+import android.graphics.RectF
 import android.util.Log
 import com.example.robotjcontrolerfixedcamera_as.domain.model.CatBoundingBoxPx
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabeler
-import com.google.mlkit.vision.label.ImageLabeling
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
-import com.google.mlkit.vision.objects.ObjectDetection
-import com.google.mlkit.vision.objects.ObjectDetector
-import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetectorResult
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.min
 
@@ -39,7 +39,7 @@ data class MlObjectCandidate(
 
 /**
  * Hardware-decoupled functional interface encapsulating the underlying neural network runtime
- * (on-device ML Kit / TFLite object localizer + semantic classifier) so [MlCatDetector] can be
+ * (on-device MediaPipe Tasks Vision + EfficientDet-Lite2 object detector) so [MlCatDetector] can be
  * deterministically unit-tested on the JVM without requiring Android runtime or JNI libraries.
  */
 fun interface CatInferenceEngine : Closeable {
@@ -49,21 +49,33 @@ fun interface CatInferenceEngine : Closeable {
         inputHeight: Int
     ): List<MlObjectCandidate>
 
+    fun runInference(
+        rgbInputBuffer: ByteBuffer,
+        inputWidth: Int,
+        inputHeight: Int,
+        timestampMs: Long
+    ): List<MlObjectCandidate> = runInference(
+        rgbInputBuffer = rgbInputBuffer,
+        inputWidth = inputWidth,
+        inputHeight = inputHeight
+    )
+
     override fun close() {}
 }
 
 /**
- * On-device Machine Learning cat detector ([CatDetector]) replacing the legacy heuristic
- * contrast/contour and frontal-face Haar cascade logic.
+ * On-device Machine Learning cat detector ([CatDetector]) powered by Google MediaPipe Tasks Vision
+ * (`com.google.mediapipe:tasks-vision`) and the bundled `efficientdet_lite2.tflite` model (`448x448`
+ * input resolution) to reliably track top-down cats while eliminating cabinet glare and reflection
+ * false positives (`008 FR-001..FR-007`).
  *
- * Uses a two-stage on-device ML pipeline in production ([MlKitOnDeviceCatInferenceEngine]):
- * 1. Bundled ML Kit / TFLite Object Localizer (`localizer_with_validation.tflite`) to propose
- *    candidate object bounding boxes in the overhead camera view regardless of posture or motion.
- * 2. Bundled ML Kit / TFLite Mobile ICA 400+ Class Semantic Classifier
- *    (`mobile_ica_8bit_with_metadata_tflite`) on each candidate crop (and full frame fallback) to
- *    verify semantic cat identity (`"Cat"`, `"Pet"`, `"Felidae"`, `"Small to medium-sized cats"`,
- *    `"Kitten"`, `"Carnivora"`), completely ignoring static household features such as cabinet doors,
- *    furniture edges, tile seams, and floor light reflections.
+ * Key properties:
+ * 1. Filters strictly for `categoryName == "cat"` (`categoryAllowlist = listOf("cat")`).
+ * 2. Enforces `scoreThreshold = 0.60f` (`DetectedCat.MIN_CAT_CONFIDENCE`) to drop low-confidence
+ *    glare hallucinations.
+ * 3. Accepts full-color upright `argbPixels` from CameraX `YUV_420_888` `ImageProxy` frames (as well
+ *    as grayscale `lumaBytes` fallback for unit tests).
+ * 4. Excludes any candidate overlapping the `1.5x`-expanded robot ArUco marker footprint (`>= 15%`).
  */
 class MlCatDetector(
     private val appContext: Context? = null,
@@ -84,16 +96,20 @@ class MlCatDetector(
         if (closed.get()) return null
         val existing = resolvedEngine
         if (existing != null) return existing
+        val ctx = appContext ?: return null
         synchronized(inferenceLock) {
             if (closed.get()) return null
             resolvedEngine?.let { return it }
             return try {
-                val created = MlKitOnDeviceCatInferenceEngine(minConfidence = minConfidence)
+                val created = MediaPipeOnDeviceCatInferenceEngine(
+                    context = ctx.applicationContext,
+                    minConfidence = minConfidence
+                )
                 resolvedEngine = created
                 created
             } catch (t: Throwable) {
                 try {
-                    Log.e(TAG, "Failed to initialize MlKitOnDeviceCatInferenceEngine", t)
+                    Log.e(TAG, "Failed to initialize MediaPipeOnDeviceCatInferenceEngine", t)
                 } catch (_: Throwable) {}
                 null
             }
@@ -106,27 +122,58 @@ class MlCatDetector(
         height: Int,
         timestampMs: Long,
         excludedMarkerCornersPx: List<Point2D>?
+    ): DetectedCat? = detectCat(
+        lumaBytes = lumaBytes,
+        width = width,
+        height = height,
+        timestampMs = timestampMs,
+        excludedMarkerCornersPx = excludedMarkerCornersPx,
+        argbPixels = null
+    )
+
+    override fun detectCat(
+        lumaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        timestampMs: Long,
+        excludedMarkerCornersPx: List<Point2D>?,
+        argbPixels: IntArray?
     ): DetectedCat? {
         if (closed.get()) return null
-        if (width <= 0 || height <= 0 || lumaBytes.size < width * height) return null
+        val hasValidColor = argbPixels != null && argbPixels.size >= width * height
+        if (width <= 0 || height <= 0 || (!hasValidColor && lumaBytes.size < width * height)) {
+            return null
+        }
 
         val engine = getOrCreateEngine() ?: return null
 
         return try {
             val rawCandidates = synchronized(inferenceLock) {
                 if (closed.get()) return null
-                populateResampledRgbBuffer(
-                    lumaBytes = lumaBytes,
-                    srcWidth = width,
-                    srcHeight = height,
-                    destBuffer = reusableRgbBuffer,
-                    dstWidth = MODEL_INPUT_WIDTH,
-                    dstHeight = MODEL_INPUT_HEIGHT
-                )
+                if (hasValidColor && argbPixels != null) {
+                    populateResampledRgbBufferFromArgb(
+                        argbPixels = argbPixels,
+                        srcWidth = width,
+                        srcHeight = height,
+                        destBuffer = reusableRgbBuffer,
+                        dstWidth = MODEL_INPUT_WIDTH,
+                        dstHeight = MODEL_INPUT_HEIGHT
+                    )
+                } else {
+                    populateResampledRgbBufferFromLuma(
+                        lumaBytes = lumaBytes,
+                        srcWidth = width,
+                        srcHeight = height,
+                        destBuffer = reusableRgbBuffer,
+                        dstWidth = MODEL_INPUT_WIDTH,
+                        dstHeight = MODEL_INPUT_HEIGHT
+                    )
+                }
                 engine.runInference(
                     rgbInputBuffer = reusableRgbBuffer,
                     inputWidth = MODEL_INPUT_WIDTH,
-                    inputHeight = MODEL_INPUT_HEIGHT
+                    inputHeight = MODEL_INPUT_HEIGHT,
+                    timestampMs = timestampMs
                 )
             }
 
@@ -179,7 +226,7 @@ class MlCatDetector(
             validCats.maxByOrNull { it.confidence }
         } catch (t: Throwable) {
             try {
-                Log.e(TAG, "ML cat detection error", t)
+                Log.e(TAG, "MediaPipe EfficientDet-Lite2 cat detection error", t)
             } catch (_: Throwable) {}
             null
         }
@@ -197,7 +244,30 @@ class MlCatDetector(
         }
     }
 
-    private fun populateResampledRgbBuffer(
+    private fun populateResampledRgbBufferFromArgb(
+        argbPixels: IntArray,
+        srcWidth: Int,
+        srcHeight: Int,
+        destBuffer: ByteBuffer,
+        dstWidth: Int,
+        dstHeight: Int
+    ) {
+        destBuffer.clear()
+        for (dy in 0 until dstHeight) {
+            val sy = (dy * srcHeight) / dstHeight
+            val rowOffset = sy * srcWidth
+            for (dx in 0 until dstWidth) {
+                val sx = (dx * srcWidth) / dstWidth
+                val argb = argbPixels[rowOffset + sx]
+                destBuffer.put(((argb shr 16) and 0xFF).toByte())
+                destBuffer.put(((argb shr 8) and 0xFF).toByte())
+                destBuffer.put((argb and 0xFF).toByte())
+            }
+        }
+        destBuffer.rewind()
+    }
+
+    private fun populateResampledRgbBufferFromLuma(
         lumaBytes: ByteArray,
         srcWidth: Int,
         srcHeight: Int,
@@ -222,7 +292,7 @@ class MlCatDetector(
 
     /**
      * Computes an expanded exclusion bounding box around the robot's detected ArUco marker
-     * (1.5x marker span margin) so the robot chassis and wheels are never mistaken for a cat (FR-007).
+     * (1.5x marker span margin) so the robot chassis and wheels are never mistaken for a cat (FR-005).
      */
     internal fun computeExcludedRobotChassisBox(
         markerCornersPx: List<Point2D>?,
@@ -259,59 +329,65 @@ class MlCatDetector(
 
     companion object {
         private const val TAG = "MlCatDetector"
-        const val MODEL_INPUT_WIDTH = 300
-        const val MODEL_INPUT_HEIGHT = 300
+        const val EFFICIENTDET_LITE2_MODEL_ASSET = "efficientdet_lite2.tflite"
+        const val MODEL_INPUT_WIDTH = 448
+        const val MODEL_INPUT_HEIGHT = 448
+        const val CAT_CATEGORY_NAME = "cat"
         private const val MIN_BOX_DIMENSION_PX = 8.0
         private const val ROBOT_EXCLUSION_MARGIN_MULTIPLIER = 1.5
         private const val MIN_EXCLUSION_OVERLAP_RATIO = 0.15
 
-        private val SEMANTIC_CAT_LABELS = setOf(
-            "cat",
-            "cats",
-            "kitten",
-            "felidae",
-            "small to medium-sized cats",
-            "domestic short-haired cat",
-            "tabby cat",
-            "whiskers",
-            "carnivora"
-        )
-
+        /**
+         * Strictly matches ONLY `categoryName == "cat"` (case-insensitive) per 008 FR-002.
+         */
         internal fun isSemanticCatLabel(label: String): Boolean {
-            val normalized = label.trim().lowercase()
-            return normalized in SEMANTIC_CAT_LABELS
+            return label.trim().equals(CAT_CATEGORY_NAME, ignoreCase = true)
         }
     }
 }
 
 /**
- * Bundled on-device ML Kit Object Detection + Image Labeling inference engine.
+ * Production on-device Google MediaPipe Tasks Vision (`com.google.mediapipe:tasks-vision`) +
+ * EfficientDet-Lite2 (`efficientdet_lite2.tflite`) inference engine (`008 FR-001..FR-004`).
  *
- * Uses:
- * 1. `com.google.mlkit:object-detection` (`localizer_with_validation.tflite`) in `SINGLE_IMAGE_MODE`
- *    with `enableMultipleObjects()` to localize candidate objects from overhead/oblique angles.
- * 2. `com.google.mlkit:image-labeling` (`mobile_ica_8bit_with_metadata_tflite`, 400+ semantic classes
- *    including `"Cat"`, `"Kitten"`, `"Felidae"`, `"Small to medium-sized cats"`) on each localized
- *    object crop so only genuine cats are emitted as `"cat"` candidates while static room objects
- *    (cabinet doors, furniture edges, tile seams, reflections, people, dogs, chairs) are rejected.
+ * Configured with:
+ * - `modelAssetPath = "efficientdet_lite2.tflite"`
+ * - `RunningMode.LIVE_STREAM` invoking `objectDetector.detectAsync(mpImage, monotonicTimestampMs)`
+ * - `scoreThreshold = 0.60f` (`minConfidence`, configurable `0.55f..0.60f`)
+ * - `categoryAllowlist = listOf("cat")`
  */
-internal class MlKitOnDeviceCatInferenceEngine(
-    minConfidence: Float = DetectedCat.MIN_CAT_CONFIDENCE
+internal class MediaPipeOnDeviceCatInferenceEngine(
+    context: Context,
+    private val minConfidence: Float = DetectedCat.MIN_CAT_CONFIDENCE
 ) : CatInferenceEngine {
 
-    private val objectDetector: ObjectDetector = ObjectDetection.getClient(
-        ObjectDetectorOptions.Builder()
-            .setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE)
-            .enableMultipleObjects()
-            .enableClassification()
-            .build()
-    )
+    private val lastTimestampMs = AtomicLong(0L)
+    private val activeLatchRef = AtomicReference<CountDownLatch?>(null)
+    private val latestAsyncResultRef = AtomicReference<ObjectDetectorResult?>(null)
 
-    private val imageLabeler: ImageLabeler = ImageLabeling.getClient(
-        ImageLabelerOptions.Builder()
-            .setConfidenceThreshold(minConfidence.coerceIn(0.35f, 0.90f))
+    private val liveStreamDetector: ObjectDetector = run {
+        val baseOptions = BaseOptions.builder()
+            .setModelAssetPath(MlCatDetector.EFFICIENTDET_LITE2_MODEL_ASSET)
             .build()
-    )
+
+        val options = ObjectDetector.ObjectDetectorOptions.builder()
+            .setBaseOptions(baseOptions)
+            .setRunningMode(RunningMode.LIVE_STREAM)
+            .setScoreThreshold(minConfidence.coerceIn(0.55f, 0.90f))
+            .setCategoryAllowlist(listOf(MlCatDetector.CAT_CATEGORY_NAME))
+            .setMaxResults(MAX_DETECTION_RESULTS)
+            .setResultListener { result, _ ->
+                latestAsyncResultRef.set(result)
+                activeLatchRef.get()?.countDown()
+            }
+            .setErrorListener { error ->
+                Log.w(TAG, "MediaPipe LIVE_STREAM ObjectDetector error: ${error.message}")
+                activeLatchRef.get()?.countDown()
+            }
+            .build()
+
+        ObjectDetector.createFromOptions(context, options)
+    }
 
     private var reusablePixels = IntArray(0)
     private var reusableBitmap: Bitmap? = null
@@ -320,6 +396,18 @@ internal class MlKitOnDeviceCatInferenceEngine(
         rgbInputBuffer: ByteBuffer,
         inputWidth: Int,
         inputHeight: Int
+    ): List<MlObjectCandidate> = runInference(
+        rgbInputBuffer = rgbInputBuffer,
+        inputWidth = inputWidth,
+        inputHeight = inputHeight,
+        timestampMs = lastTimestampMs.incrementAndGet()
+    )
+
+    override fun runInference(
+        rgbInputBuffer: ByteBuffer,
+        inputWidth: Int,
+        inputHeight: Int,
+        timestampMs: Long
     ): List<MlObjectCandidate> {
         if (inputWidth <= 0 || inputHeight <= 0) return emptyList()
         val pixelCount = inputWidth * inputHeight
@@ -343,81 +431,49 @@ internal class MlKitOnDeviceCatInferenceEngine(
         }
         bitmap.setPixels(reusablePixels, 0, inputWidth, 0, 0, inputWidth, inputHeight)
 
-        val fullInputImage = InputImage.fromBitmap(bitmap, 0)
-        val detectedObjects = Tasks.await(
-            objectDetector.process(fullInputImage),
-            INFERENCE_TIMEOUT_MS,
-            TimeUnit.MILLISECONDS
-        )
+        // Ensure strictly monotonically increasing timestamp required by MediaPipe detectAsync()
+        val prevTs = lastTimestampMs.get()
+        val monotonicTs = if (timestampMs > prevTs) timestampMs else (prevTs + 1L)
+        lastTimestampMs.set(monotonicTs)
 
-        val results = ArrayList<MlObjectCandidate>()
+        val latch = CountDownLatch(1)
+        latestAsyncResultRef.set(null)
+        activeLatchRef.set(latch)
 
-        for (obj in detectedObjects) {
-            val box: Rect = obj.boundingBox
-            // Expand crop slightly (10%) to give the semantic classifier full cat silhouette context
-            val padX = ((box.width() * 0.10f).toInt()).coerceAtLeast(4)
-            val padY = ((box.height() * 0.10f).toInt()).coerceAtLeast(4)
-            val cropLeft = (box.left - padX).coerceIn(0, inputWidth - 1)
-            val cropTop = (box.top - padY).coerceIn(0, inputHeight - 1)
-            val cropRight = (box.right + padX).coerceIn(cropLeft + 1, inputWidth)
-            val cropBottom = (box.bottom + padY).coerceIn(cropTop + 1, inputHeight)
-            val cropW = cropRight - cropLeft
-            val cropH = cropBottom - cropTop
-            if (cropW < 16 || cropH < 16) continue
+        val mpImage = BitmapImageBuilder(bitmap).build()
+        liveStreamDetector.detectAsync(mpImage, monotonicTs)
+        latch.await(INFERENCE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        activeLatchRef.compareAndSet(latch, null)
 
-            val cropBitmap = Bitmap.createBitmap(bitmap, cropLeft, cropTop, cropW, cropH)
-            try {
-                val labels = Tasks.await(
-                    imageLabeler.process(InputImage.fromBitmap(cropBitmap, 0)),
-                    INFERENCE_TIMEOUT_MS,
-                    TimeUnit.MILLISECONDS
-                )
-                val bestCatLabel = labels
-                    .filter { MlCatDetector.isSemanticCatLabel(it.text) }
-                    .maxByOrNull { it.confidence }
+        val detectionResult = latestAsyncResultRef.getAndSet(null) ?: return emptyList()
+        val candidates = ArrayList<MlObjectCandidate>()
 
-                if (bestCatLabel != null) {
-                    results.add(
+        for (detection in detectionResult.detections()) {
+            val box: RectF = detection.boundingBox()
+            for (category in detection.categories()) {
+                val categoryName = category.categoryName() ?: continue
+                val score = category.score()
+                if (MlCatDetector.isSemanticCatLabel(categoryName) && score >= minConfidence) {
+                    candidates.add(
                         MlObjectCandidate(
-                            label = "cat",
-                            confidence = bestCatLabel.confidence,
-                            normalizedTop = box.top.toFloat() / inputHeight.toFloat(),
-                            normalizedLeft = box.left.toFloat() / inputWidth.toFloat(),
-                            normalizedBottom = box.bottom.toFloat() / inputHeight.toFloat(),
-                            normalizedRight = box.right.toFloat() / inputWidth.toFloat()
+                            label = MlCatDetector.CAT_CATEGORY_NAME,
+                            confidence = score,
+                            normalizedTop = box.top / inputHeight.toFloat(),
+                            normalizedLeft = box.left / inputWidth.toFloat(),
+                            normalizedBottom = box.bottom / inputHeight.toFloat(),
+                            normalizedRight = box.right / inputWidth.toFloat()
                         )
                     )
-                } else {
-                    // Emit top non-cat label so downstream filtering deterministically rejects it
-                    val topNonCat = labels.maxByOrNull { it.confidence }
-                    if (topNonCat != null) {
-                        results.add(
-                            MlObjectCandidate(
-                                label = topNonCat.text,
-                                confidence = topNonCat.confidence,
-                                normalizedTop = box.top.toFloat() / inputHeight.toFloat(),
-                                normalizedLeft = box.left.toFloat() / inputWidth.toFloat(),
-                                normalizedBottom = box.bottom.toFloat() / inputHeight.toFloat(),
-                                normalizedRight = box.right.toFloat() / inputWidth.toFloat()
-                            )
-                        )
-                    }
                 }
-            } finally {
-                cropBitmap.recycle()
             }
         }
 
-        return results
+        return candidates
     }
 
     override fun close() {
         try {
-            objectDetector.close()
-        } catch (_: Throwable) {
-        }
-        try {
-            imageLabeler.close()
+            liveStreamDetector.close()
         } catch (_: Throwable) {
         }
         reusableBitmap?.let {
@@ -429,6 +485,8 @@ internal class MlKitOnDeviceCatInferenceEngine(
     }
 
     companion object {
+        private const val TAG = "MediaPipeCatEngine"
+        private const val MAX_DETECTION_RESULTS = 5
         private const val INFERENCE_TIMEOUT_MS = 500L
     }
 }

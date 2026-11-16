@@ -1,5 +1,6 @@
 package com.example.robotjcontrolerfixedcamera_as.vision
 
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
  * CameraX ImageAnalysis.Analyzer extracting plane-0 YUV_420_888 luminance bytes without
  * intermediate Bitmap allocation, dispatching ArUco detection onto Dispatchers.Default,
  * smoothing pose via [PoseSmoother], tracking rolling FPS, running asynchronous conflated ~5 Hz
- * cat detection when [isCatDetectionEnabled] is true, and guaranteeing deterministic
+ * full-color cat detection when [isCatDetectionEnabled] is true, and guaranteeing deterministic
  * imageProxy.close() inside try-finally blocks per Constitution Principle I.
  */
 class CameraFrameAnalyzer(
@@ -40,6 +41,7 @@ class CameraFrameAnalyzer(
     private val isProcessing = AtomicBoolean(false)
     private val isCatProcessing = AtomicBoolean(false)
     private var reusableLumaBuffer = ByteArray(0)
+    private var reusableRawArgbBuffer = IntArray(0)
 
     private var frameCountWindow = 0
     private var windowStartMs = 0L
@@ -66,6 +68,8 @@ class CameraFrameAnalyzer(
         val rawHeight: Int
         val rotationDegrees: Int
         val frameBytes: ByteArray?
+        val shouldRunCatThisFrame: Boolean
+        val rawArgbCopy: IntArray?
 
         try {
             if (minFrameIntervalMs > 0L && (nowMs - lastAnalyzedTimestampMs) < minFrameIntervalMs) {
@@ -84,6 +88,19 @@ class CameraFrameAnalyzer(
                 return
             }
             lastAnalyzedTimestampMs = nowMs
+
+            // Check if a ~5 Hz cat detection tick is due on this frame so we can extract
+            // full-color YUV_420_888 -> ARGB pixels before imageProxy.close() is called (008 FR-004)
+            shouldRunCatThisFrame = isCatDetectionEnabled &&
+                (nowMs - lastCatAnalyzedTimestampMs) >= minCatDetectionIntervalMs &&
+                isCatProcessing.compareAndSet(false, true)
+
+            rawArgbCopy = if (shouldRunCatThisFrame) {
+                lastCatAnalyzedTimestampMs = nowMs
+                extractYuv420ToArgb(imageProxy, frameBytes, rawWidth, rawHeight)?.copyOf(rawWidth * rawHeight)
+            } else {
+                null
+            }
         } finally {
             // Unconditional deterministic release of ImageProxy per Constitution Principle I
             imageProxy.close()
@@ -160,12 +177,8 @@ class CameraFrameAnalyzer(
                 _visionFps.value = fps
                 onFrameProcessed(smoothedMarker, fps, uprightWidth, uprightHeight)
 
-                // Asynchronous conflated ~5 Hz cat detection path (only when Auto Cat Mode is enabled)
-                if (isCatDetectionEnabled &&
-                    (nowMs - lastCatAnalyzedTimestampMs) >= minCatDetectionIntervalMs &&
-                    isCatProcessing.compareAndSet(false, true)
-                ) {
-                    lastCatAnalyzedTimestampMs = nowMs
+                // Asynchronous conflated ~5 Hz cat detection path (runs in both Manual and Auto modes)
+                if (shouldRunCatThisFrame) {
                     val excludedCorners = smoothedMarker?.cornersPx
                     visionScope.launch {
                         try {
@@ -175,12 +188,21 @@ class CameraFrameAnalyzer(
                                 rawHeight = rawHeight,
                                 rotationDegrees = normalizedRot
                             )
+                            val uprightArgb = rawArgbCopy?.let {
+                                rotateArgbToUpright(
+                                    rawArgb = it,
+                                    rawWidth = rawWidth,
+                                    rawHeight = rawHeight,
+                                    rotationDegrees = normalizedRot
+                                )
+                            }
                             val cat = catDetector.detectCat(
                                 lumaBytes = uprightLuma,
                                 width = uprightWidth,
                                 height = uprightHeight,
                                 timestampMs = nowMs,
-                                excludedMarkerCornersPx = excludedCorners
+                                excludedMarkerCornersPx = excludedCorners,
+                                argbPixels = uprightArgb
                             )
                             if (isCatDetectionEnabled) {
                                 onCatDetected(cat)
@@ -236,6 +258,57 @@ class CameraFrameAnalyzer(
             }
         }
         return reusableLumaBuffer
+    }
+
+    /**
+     * Converts CameraX YUV_420_888 planes (Y, U, V) into full-color ARGB_8888 pixels so
+     * MediaPipe EfficientDet-Lite2 receives real color/texture cues to distinguish cat fur
+     * from monochromatic cabinet glare and floor reflections (008 FR-004).
+     */
+    private fun extractYuv420ToArgb(
+        imageProxy: ImageProxy,
+        yBytes: ByteArray,
+        width: Int,
+        height: Int
+    ): IntArray? {
+        val planes = imageProxy.planes
+        if (planes.size < 3) return null
+        val requiredSize = width * height
+        if (reusableRawArgbBuffer.size < requiredSize) {
+            reusableRawArgbBuffer = IntArray(requiredSize)
+        }
+
+        val uPlane = planes[1]
+        val vPlane = planes[2]
+        val uBuffer = uPlane.buffer
+        val vBuffer = vPlane.buffer
+        val uRowStride = uPlane.rowStride
+        val vRowStride = vPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vPixelStride = vPlane.pixelStride
+        val uLimit = uBuffer.limit()
+        val vLimit = vBuffer.limit()
+
+        for (y in 0 until height) {
+            val yRowOffset = y * width
+            val uvRow = y shr 1
+            val uRowStart = uvRow * uRowStride
+            val vRowStart = uvRow * vRowStride
+            for (x in 0 until width) {
+                val uvCol = x shr 1
+                val uIndex = uRowStart + uvCol * uPixelStride
+                val vIndex = vRowStart + uvCol * vPixelStride
+                val yVal = (yBytes[yRowOffset + x].toInt() and 0xFF)
+                val uVal = if (uIndex < uLimit) (uBuffer.get(uIndex).toInt() and 0xFF) - 128 else 0
+                val vVal = if (vIndex < vLimit) (vBuffer.get(vIndex).toInt() and 0xFF) - 128 else 0
+
+                val r = (yVal + ((1436 * vVal) shr 10)).coerceIn(0, 255)
+                val g = (yVal - ((352 * uVal + 731 * vVal) shr 10)).coerceIn(0, 255)
+                val b = (yVal + ((1815 * uVal) shr 10)).coerceIn(0, 255)
+                reusableRawArgbBuffer[yRowOffset + x] = Color.rgb(r, g, b)
+            }
+        }
+        return reusableRawArgbBuffer
     }
 
     @Synchronized
@@ -320,6 +393,46 @@ class CameraFrameAnalyzer(
                 }
             }
             else -> return rawBytes
+        }
+        return out
+    }
+
+    private fun rotateArgbToUpright(
+        rawArgb: IntArray,
+        rawWidth: Int,
+        rawHeight: Int,
+        rotationDegrees: Int
+    ): IntArray {
+        if (rotationDegrees == 0) return rawArgb
+        val out = IntArray(rawWidth * rawHeight)
+        when (rotationDegrees) {
+            90 -> {
+                val outW = rawHeight
+                for (y in 0 until rawHeight) {
+                    val rowOffset = y * rawWidth
+                    val dstX = rawHeight - 1 - y
+                    for (x in 0 until rawWidth) {
+                        out[x * outW + dstX] = rawArgb[rowOffset + x]
+                    }
+                }
+            }
+            180 -> {
+                val total = rawWidth * rawHeight
+                for (i in 0 until total) {
+                    out[total - 1 - i] = rawArgb[i]
+                }
+            }
+            270 -> {
+                val outW = rawHeight
+                for (y in 0 until rawHeight) {
+                    val rowOffset = y * rawWidth
+                    for (x in 0 until rawWidth) {
+                        val dstY = rawWidth - 1 - x
+                        out[dstY * outW + y] = rawArgb[rowOffset + x]
+                    }
+                }
+            }
+            else -> return rawArgb
         }
         return out
     }
