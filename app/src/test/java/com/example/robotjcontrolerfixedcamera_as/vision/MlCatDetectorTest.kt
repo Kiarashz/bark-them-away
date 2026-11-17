@@ -3,6 +3,7 @@ package com.example.robotjcontrolerfixedcamera_as.vision
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -13,10 +14,98 @@ class MlCatDetectorTest {
     private val frameWidth = 960
     private val frameHeight = 1280
     private val validLumaBytes = ByteArray(frameWidth * frameHeight) { 128.toByte() }
+    private val validArgbPixels = IntArray(frameWidth * frameHeight) {
+        (0xFF shl 24) or (200 shl 16) or (140 shl 8) or 80
+    }
 
     @Test
-    fun `US1 - detects stationary and moving cats from overhead view and computes clamped boundingBoxPx and groundContactPx`() {
+    fun `US1 - strictly accepts only categoryName == cat and enforces 0_60f confidence threshold to eliminate glare hallucinations`() {
+        assertEquals(0.60f, DetectedCat.MIN_CAT_CONFIDENCE, 1e-4f)
+        assertTrue(MlCatDetector.isSemanticCatLabel("cat"))
+        assertTrue(MlCatDetector.isSemanticCatLabel("CAT"))
+        assertTrue(MlCatDetector.isSemanticCatLabel("  cat  "))
+
+        // Previously allowed broad hypernyms and non-cat COCO classes must now be strictly rejected!
+        assertFalse(MlCatDetector.isSemanticCatLabel("whiskers"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("carnivora"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("felidae"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("small to medium-sized cats"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("chair"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("couch"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("tv"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("person"))
+        assertFalse(MlCatDetector.isSemanticCatLabel("dog"))
+
         val fakeEngine = CatInferenceEngine { _, _, _ ->
+            listOf(
+                MlObjectCandidate(
+                    label = "chair",
+                    confidence = 0.96f,
+                    normalizedTop = 0.10f,
+                    normalizedLeft = 0.10f,
+                    normalizedBottom = 0.40f,
+                    normalizedRight = 0.40f
+                ),
+                MlObjectCandidate(
+                    label = "whiskers",
+                    confidence = 0.88f,
+                    normalizedTop = 0.20f,
+                    normalizedLeft = 0.20f,
+                    normalizedBottom = 0.50f,
+                    normalizedRight = 0.50f
+                ),
+                MlObjectCandidate(
+                    label = "carnivora",
+                    confidence = 0.85f,
+                    normalizedTop = 0.30f,
+                    normalizedLeft = 0.30f,
+                    normalizedBottom = 0.60f,
+                    normalizedRight = 0.60f
+                ),
+                // Sub-threshold cabinet glare hallucination (< 0.60f, e.g. 0.54f) -> MUST BE REJECTED!
+                MlObjectCandidate(
+                    label = "cat",
+                    confidence = 0.54f,
+                    normalizedTop = 0.40f,
+                    normalizedLeft = 0.40f,
+                    normalizedBottom = 0.60f,
+                    normalizedRight = 0.60f
+                )
+            )
+        }
+
+        val detector = MlCatDetector(
+            minConfidence = DetectedCat.MIN_CAT_CONFIDENCE,
+            inferenceEngine = fakeEngine
+        )
+
+        val result = detector.detectCat(
+            lumaBytes = validLumaBytes,
+            width = frameWidth,
+            height = frameHeight,
+            timestampMs = 4000L,
+            excludedMarkerCornersPx = null,
+            argbPixels = validArgbPixels
+        )
+
+        assertNull(result)
+    }
+
+    @Test
+    fun `US2 - detects top-down cats from full-color argbPixels at 448x448 EfficientDet-Lite2 resolution and computes clamped boundingBoxPx and groundContactPx`() {
+        var observedInputW = 0
+        var observedInputH = 0
+        var observedFirstR = 0
+        var observedFirstG = 0
+        var observedFirstB = 0
+
+        val fakeEngine = CatInferenceEngine { rgbBuffer, inputW, inputH ->
+            observedInputW = inputW
+            observedInputH = inputH
+            rgbBuffer.rewind()
+            observedFirstR = rgbBuffer.get().toInt() and 0xFF
+            observedFirstG = rgbBuffer.get().toInt() and 0xFF
+            observedFirstB = rgbBuffer.get().toInt() and 0xFF
             listOf(
                 MlObjectCandidate(
                     label = "cat",
@@ -39,8 +128,15 @@ class MlCatDetectorTest {
             width = frameWidth,
             height = frameHeight,
             timestampMs = 2500L,
-            excludedMarkerCornersPx = null
+            excludedMarkerCornersPx = null,
+            argbPixels = validArgbPixels
         )
+
+        assertEquals(448, observedInputW)
+        assertEquals(448, observedInputH)
+        assertEquals(200, observedFirstR)
+        assertEquals(140, observedFirstG)
+        assertEquals(80, observedFirstB)
 
         assertNotNull(result)
         val cat = result!!
@@ -62,12 +158,12 @@ class MlCatDetectorTest {
     }
 
     @Test
-    fun `US1 - clamps out-of-frame normalized bounding boxes and selects highest confidence cat when multiple cats are visible`() {
+    fun `US2 - clamps out-of-frame normalized bounding boxes and selects highest confidence cat when multiple cats are visible`() {
         val fakeEngine = CatInferenceEngine { _, _, _ ->
             listOf(
                 MlObjectCandidate(
                     label = "cat",
-                    confidence = 0.61f,
+                    confidence = 0.65f,
                     normalizedTop = 0.10f,
                     normalizedLeft = 0.10f,
                     normalizedBottom = 0.30f,
@@ -108,87 +204,7 @@ class MlCatDetectorTest {
     }
 
     @Test
-    fun `US2 - ignores non-cat static objects and household classes or sub-threshold cat candidates`() {
-        val fakeEngine = CatInferenceEngine { _, _, _ ->
-            listOf(
-                MlObjectCandidate(
-                    label = "chair",
-                    confidence = 0.96f,
-                    normalizedTop = 0.10f,
-                    normalizedLeft = 0.10f,
-                    normalizedBottom = 0.40f,
-                    normalizedRight = 0.40f
-                ),
-                MlObjectCandidate(
-                    label = "dining table",
-                    confidence = 0.91f,
-                    normalizedTop = 0.20f,
-                    normalizedLeft = 0.20f,
-                    normalizedBottom = 0.60f,
-                    normalizedRight = 0.70f
-                ),
-                MlObjectCandidate(
-                    label = "couch",
-                    confidence = 0.89f,
-                    normalizedTop = 0.50f,
-                    normalizedLeft = 0.10f,
-                    normalizedBottom = 0.80f,
-                    normalizedRight = 0.50f
-                ),
-                MlObjectCandidate(
-                    label = "tv",
-                    confidence = 0.88f,
-                    normalizedTop = 0.05f,
-                    normalizedLeft = 0.30f,
-                    normalizedBottom = 0.25f,
-                    normalizedRight = 0.60f
-                ),
-                MlObjectCandidate(
-                    label = "person",
-                    confidence = 0.94f,
-                    normalizedTop = 0.15f,
-                    normalizedLeft = 0.15f,
-                    normalizedBottom = 0.75f,
-                    normalizedRight = 0.45f
-                ),
-                MlObjectCandidate(
-                    label = "dog",
-                    confidence = 0.78f,
-                    normalizedTop = 0.30f,
-                    normalizedLeft = 0.30f,
-                    normalizedBottom = 0.55f,
-                    normalizedRight = 0.55f
-                ),
-                // Sub-threshold cat candidate (< 0.45f)
-                MlObjectCandidate(
-                    label = "cat",
-                    confidence = 0.41f,
-                    normalizedTop = 0.40f,
-                    normalizedLeft = 0.40f,
-                    normalizedBottom = 0.60f,
-                    normalizedRight = 0.60f
-                )
-            )
-        }
-
-        val detector = MlCatDetector(
-            minConfidence = DetectedCat.MIN_CAT_CONFIDENCE,
-            inferenceEngine = fakeEngine
-        )
-
-        val result = detector.detectCat(
-            lumaBytes = validLumaBytes,
-            width = frameWidth,
-            height = frameHeight,
-            timestampMs = 4000L,
-            excludedMarkerCornersPx = null
-        )
-
-        assertNull(result)
-    }
-
-    @Test
-    fun `US2 - excludes candidate boxes overlapping the 1_5x expanded robot ArUco marker chassis footprint while detecting nearby real cats`() {
+    fun `US1 - excludes candidate boxes overlapping the 1_5x expanded robot ArUco marker chassis footprint while detecting nearby real cats`() {
         // Robot ArUco marker centered at (200, 200) with 40x40 px span -> [180..220, 180..220]
         // 1.5x margin = 60 px -> excluded robot chassis box is [120..280, 120..280]
         val robotMarkerCorners = listOf(

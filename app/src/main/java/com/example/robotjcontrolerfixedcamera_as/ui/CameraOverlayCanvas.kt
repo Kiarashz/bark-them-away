@@ -396,8 +396,8 @@ fun CameraOverlayCanvas(
             }
         }
 
-        // 2b. Draw Detected Cat Bounding Box, Ground Contact Anchor & "CAT" Label in Auto Mode (FR-009)
-        if (targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION && detectedCat != null) {
+        // 2b. Draw Detected Cat Bounding Box, Ground Contact Anchor & "CAT" Label in both Manual and Auto Modes (FR-009, 007 FR-008)
+        if (!isRecalibrating && detectedCat != null) {
             val box = detectedCat.boundingBoxPx
             val topLeftScreen = mapPoint(Point2D(box.left, box.top))
             val bottomRightScreen = mapPoint(Point2D(box.right, box.bottom))

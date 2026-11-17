@@ -155,7 +155,7 @@ class ControllerViewModelCatAutoTargetTest {
     }
 
     @Test
-    fun `US1 - in MANUAL mode user can tap floor to drive and cat detections are ignored`() = runTest {
+    fun `US1 and US2 - in MANUAL mode cat detections play alert sound and update detectedCat without setting Point B or moving robot while user taps inside floor quad move robot`() = runTest {
         val fakeBle = FakeBleTransportDriver()
         val viewModel = ControllerViewModel(
             bleDriver = fakeBle,
@@ -173,10 +173,12 @@ class ControllerViewModelCatAutoTargetTest {
             frameHeightPx = 1280
         )
 
-        // Cat detection arrives while in MANUAL mode -> must be ignored
+        // Cat detection arrives while in MANUAL mode -> plays repellent sound and updates detectedCat,
+        // but MUST NOT set Point B or start robot navigation (007 FR-003, FR-004)
         viewModel.onCatDetectionProcessed(createDetectedCatAtGroundPoint(600.0, 500.0))
+        assertTrue(viewModel.telemetry.value.isRepellentSoundPlaying)
+        assertNotNull(viewModel.telemetry.value.detectedCat)
         assertNull(viewModel.waypoints.value.pointBMeters)
-        assertNull(viewModel.telemetry.value.detectedCat)
         assertEquals(SystemState.READY_CALIBRATED, viewModel.telemetry.value.systemState)
 
         // User taps floor in MANUAL mode -> sets Point B and drives immediately
@@ -189,6 +191,7 @@ class ControllerViewModelCatAutoTargetTest {
         viewModel.onCatDetectionProcessed(createDetectedCatAtGroundPoint(300.0, 750.0))
         assertEquals(manualPointB!!.x, viewModel.waypoints.value.pointBMeters!!.x, 1e-4)
         assertEquals(manualPointB.y, viewModel.waypoints.value.pointBMeters!!.y, 1e-4)
+        assertTrue(viewModel.telemetry.value.isRepellentSoundPlaying)
 
         viewModel.onIntent(ControllerIntent.DisconnectBleClicked)
     }
@@ -346,12 +349,13 @@ class ControllerViewModelCatAutoTargetTest {
         assertEquals(autoPointB.x, viewModel.waypoints.value.pointBMeters!!.x, 1e-4)
         assertTrue(viewModel.telemetry.value.alertMessage!!.contains("Manual mode", ignoreCase = true))
 
-        // Switch back to MANUAL -> halts auto-navigation, zeroes motors, clears Point B and detectedCat
+        // Switch back to MANUAL -> halts auto-navigation, zeroes motors, clears Point B,
+        // while keeping active repellent alert sound playing (007 FR-006) and restoring manual tap
         viewModel.onIntent(ControllerIntent.TargetingModeChanged(PointBTargetingMode.MANUAL))
         assertEquals(PointBTargetingMode.MANUAL, viewModel.telemetry.value.targetingMode)
         assertEquals(SystemState.READY_CALIBRATED, viewModel.telemetry.value.systemState)
         assertNull(viewModel.waypoints.value.pointBMeters)
-        assertNull(viewModel.telemetry.value.detectedCat)
+        assertTrue(viewModel.telemetry.value.isRepellentSoundPlaying)
         assertEquals(0, viewModel.telemetry.value.lastMotorCommand.leftPwm)
         assertEquals(0, viewModel.telemetry.value.lastMotorCommand.rightPwm)
 

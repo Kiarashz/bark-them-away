@@ -18,4 +18,19 @@ fun interface CatDetector {
         timestampMs: Long,
         excludedMarkerCornersPx: List<Point2D>?
     ): DetectedCat?
+
+    fun detectCat(
+        lumaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        timestampMs: Long,
+        excludedMarkerCornersPx: List<Point2D>?,
+        argbPixels: IntArray?
+    ): DetectedCat? = detectCat(
+        lumaBytes = lumaBytes,
+        width = width,
+        height = height,
+        timestampMs = timestampMs,
+        excludedMarkerCornersPx = excludedMarkerCornersPx
+    )
 }

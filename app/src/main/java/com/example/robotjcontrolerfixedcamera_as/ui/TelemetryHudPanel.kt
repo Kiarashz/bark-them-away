@@ -228,17 +228,17 @@ fun TelemetryHudPanel(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    val modeSubtext = if (isAutoCatMode) {
-                        val cat = telemetry.detectedCat
-                        val soundSuffix = if (telemetry.isRepellentSoundPlaying && telemetry.activeRepellentTrack != null) {
-                            if (cat != null) {
-                                " • 🔊 ${telemetry.activeRepellentTrack}"
-                            } else {
-                                " • 🔊 ${telemetry.activeRepellentTrack} (15s holdover)"
-                            }
+                    val cat = telemetry.detectedCat
+                    val soundSuffix = if (telemetry.isRepellentSoundPlaying && telemetry.activeRepellentTrack != null) {
+                        if (cat != null) {
+                            " • 🔊 100% ${telemetry.activeRepellentTrack}"
                         } else {
-                            ""
+                            " • 🔊 100% ${telemetry.activeRepellentTrack} (15s holdover)"
                         }
+                    } else {
+                        ""
+                    }
+                    val modeSubtext = if (isAutoCatMode) {
                         val baseCatText = if (cat != null && cat.floorPositionMeters != null) {
                             "Cat Locked (%.0f%%) at (%.2fm, %.2fm)".format(
                                 cat.confidence * 100f,
@@ -250,7 +250,16 @@ fun TelemetryHudPanel(
                         }
                         baseCatText + soundSuffix
                     } else {
-                        "Tap anywhere inside floor quad to drive robot"
+                        val baseManualText = if (cat != null && cat.floorPositionMeters != null) {
+                            "Cat Detected (%.0f%%) at (%.2fm, %.2fm) • Tap floor to move".format(
+                                cat.confidence * 100f,
+                                cat.floorPositionMeters.x,
+                                cat.floorPositionMeters.y
+                            )
+                        } else {
+                            "Tap anywhere inside floor quad to drive robot"
+                        }
+                        baseManualText + soundSuffix
                     }
                     Text(
                         text = modeSubtext,

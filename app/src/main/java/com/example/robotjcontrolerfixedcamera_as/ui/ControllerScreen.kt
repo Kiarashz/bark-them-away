@@ -106,10 +106,8 @@ fun ControllerScreen(
         frameAnalyzer.activeRoiPx = thermalPolicy.detectionRoiBounds?.toAndroidRect()
     }
 
-    LaunchedEffect(telemetry.targetingMode, telemetry.isRecalibrating) {
-        frameAnalyzer.isCatDetectionEnabled =
-            telemetry.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION &&
-                !telemetry.isRecalibrating
+    LaunchedEffect(telemetry.isRecalibrating) {
+        frameAnalyzer.isCatDetectionEnabled = !telemetry.isRecalibrating
     }
 
     val previewView = remember {

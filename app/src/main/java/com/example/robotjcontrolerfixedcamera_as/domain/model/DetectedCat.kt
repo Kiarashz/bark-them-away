@@ -78,6 +78,6 @@ data class DetectedCat(
     }
 
     companion object {
-        const val MIN_CAT_CONFIDENCE = 0.45f
+        const val MIN_CAT_CONFIDENCE = 0.60f
     }
 }
