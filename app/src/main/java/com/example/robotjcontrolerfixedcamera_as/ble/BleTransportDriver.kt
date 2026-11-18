@@ -1,5 +1,6 @@
 package com.example.robotjcontrolerfixedcamera_as.ble
 
+import com.example.robotjcontrolerfixedcamera_as.domain.model.LedColor
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,6 +27,12 @@ interface BleTransportDriver {
      * Enqueues a differential motor command into the conflated 20 Hz rate-limited writer.
      */
     fun enqueueMotorCommand(command: MotorCommand)
+
+    /**
+     * Enqueues an onboard LED color command without affecting motor outputs or navigation state.
+     * Defaults to a no-op for test fakes that only assert motor commands.
+     */
+    fun enqueueLedCommand(color: LedColor) {}
 
     /**
      * Immediately purges pending commands and transmits the Full Stop frame [0, 0] 3 consecutive times.

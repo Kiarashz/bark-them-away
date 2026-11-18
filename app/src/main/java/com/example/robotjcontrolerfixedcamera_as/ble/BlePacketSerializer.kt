@@ -1,14 +1,16 @@
 package com.example.robotjcontrolerfixedcamera_as.ble
 
+import com.example.robotjcontrolerfixedcamera_as.domain.model.LedColor
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Formats differential motor commands into both:
- * 1. The 5-byte specification reference frame (`[0xAB, 0xCD, leftInt8, rightInt8, xorChecksum]`), and
+ * Formats differential motor commands and LED keep-alive commands into:
+ * 1. The 5-byte specification reference motor frame (`[0xAB, 0xCD, leftInt8, rightInt8, xorChecksum]`),
  * 2. The physical Apitor Robot J hardware motor frames (`[0x55, 0xAA, 0x03, motorPort, direction, speed(0..12)]`)
- *    for left (`M1 = 0x06`) and right (`M2 = 0x07`, inverted physical mount) drive wheels.
+ *    for left (`M1 = 0x06`) and right (`M2 = 0x07`, inverted physical mount) drive wheels, and
+ * 3. The physical Apitor Robot J hardware LED frame (`[0x55, 0xAA, 0x04, ledIndex, colorCode, 0x00, 0x00]`).
  */
 object BlePacketSerializer {
     const val HEADER_HIGH: Byte = 0xAB.toByte()
@@ -19,6 +21,9 @@ object BlePacketSerializer {
     const val APITOR_MAGIC_0: Byte = 0x55.toByte()
     const val APITOR_MAGIC_1: Byte = 0xAA.toByte()
     const val APITOR_CMD_MOTOR: Byte = 0x03.toByte()
+    const val APITOR_CMD_LED: Byte = 0x04.toByte()
+    const val APITOR_LED_INDEX_ALL: Byte = 0x04.toByte()
+    const val APITOR_LED_FRAME_LENGTH_BYTES: Int = 7
     const val APITOR_PORT_M1: Byte = 0x06.toByte()
     const val APITOR_PORT_M2: Byte = 0x07.toByte()
     const val APITOR_PORT_STOP_ALL: Byte = 0x10.toByte()
@@ -76,6 +81,23 @@ object BlePacketSerializer {
      */
     fun buildApitorStopAllFrame(): ByteArray =
         buildApitorMotorPortFrame(APITOR_PORT_STOP_ALL, APITOR_DIR_STOP, 0)
+
+    /**
+     * Builds the 7-byte physical Apitor Robot J LED frame:
+     * `[0x55, 0xAA, 0x04, ledIndex, color.protocolCode, 0x00, 0x00]`.
+     */
+    fun buildApitorLedFrame(
+        color: LedColor,
+        ledIndex: Byte = APITOR_LED_INDEX_ALL
+    ): ByteArray = byteArrayOf(
+        APITOR_MAGIC_0,
+        APITOR_MAGIC_1,
+        APITOR_CMD_LED,
+        ledIndex,
+        color.protocolCode,
+        0x00,
+        0x00
+    )
 
     /**
      * Serializes a differential [MotorCommand] into the physical Apitor Robot J BLE GATT frames.

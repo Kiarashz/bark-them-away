@@ -16,6 +16,7 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.example.robotjcontrolerfixedcamera_as.domain.model.LedColor
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -69,7 +70,15 @@ class AndroidBleGattDriver(
         scope = bleScope,
         minIntervalMs = BleRateLimitedQueue.DEFAULT_MIN_INTERVAL_MS
     ) { payload ->
-        dispatchMotorPayloadToHardware(payload)
+        dispatchPayloadToHardware(payload)
+    }
+
+    private val keepAliveScheduler = BleKeepAliveScheduler(
+        scope = bleScope,
+        intervalMs = BleKeepAliveScheduler.DEFAULT_INTERVAL_MS
+    ) { color ->
+        Log.d(TAG, "Keep-alive LED tick: color=$color")
+        enqueueLedCommand(color)
     }
 
     override suspend fun startScanAndConnect(timeoutMs: Long): Boolean {
@@ -168,12 +177,18 @@ class AndroidBleGattDriver(
         rateLimitedQueue.enqueue(command)
     }
 
+    override fun enqueueLedCommand(color: LedColor) {
+        if (!_connectionState.value.isConnected) return
+        rateLimitedQueue.enqueueLedColor(color)
+    }
+
     override fun sendEmergencyStopBurst() {
         rateLimitedQueue.triggerEmergencyStopBurst()
     }
 
     override fun disconnect() {
         userInitiatedDisconnect = true
+        keepAliveScheduler.stop()
         rateLimitedQueue.stop()
         activeScanCallback?.let { stopBleScan(it) }
         sendEmergencyStopBurst()
@@ -223,6 +238,7 @@ class AndroidBleGattDriver(
                     }
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    keepAliveScheduler.stop()
                     rateLimitedQueue.stop()
                     motorCharacteristic = null
                     val wasConnected = _connectionState.value.isConnected
@@ -329,6 +345,11 @@ class AndroidBleGattDriver(
                     Log.d(TAG, "Apitor Robot J handshake complete (authSent=$authSent)")
                     delay(150L)
 
+                    if (userInitiatedDisconnect || activeGatt !== gatt || motorCharacteristic == null) {
+                        Log.d(TAG, "Skipping post-handshake activation because connection was closed/superseded")
+                        return@launch
+                    }
+
                     rateLimitedQueue.start()
                     _connectionState.value = BleConnectionStatus(
                         isConnected = true,
@@ -336,6 +357,7 @@ class AndroidBleGattDriver(
                         deviceName = gatt.device?.name ?: "Apitor Robot J",
                         deviceAddress = gatt.device?.address
                     )
+                    keepAliveScheduler.start()
                     connectDeferred?.complete(true)
                 }
             } else {
@@ -369,11 +391,13 @@ class AndroidBleGattDriver(
     }
 
     /**
-     * Translates the 5-byte internal [BlePacketSerializer] frame (`[0xAB, 0xCD, leftPwm, rightPwm, xor]`)
-     * into the physical Apitor Robot J motor port frames (`[0x55, 0xAA, 0x03, port, dir, speed(0..12)]`)
-     * and dispatches each frame sequentially onto GATT characteristic `0000f001-...`.
+     * Dispatches either:
+     * 1. A 5-byte internal [BlePacketSerializer] motor frame (`[0xAB, 0xCD, leftPwm, rightPwm, xor]`),
+     *    translated into physical Apitor Robot J motor port frames (`[0x55, 0xAA, 0x03, port, dir, speed(0..12)]`), or
+     * 2. A verbatim physical Apitor Robot J hardware frame (such as the 7-byte keep-alive LED frame
+     *    `[0x55, 0xAA, 0x04, 0x04, color, 0x00, 0x00]`) directly onto GATT characteristic `0000f001-...`.
      */
-    private suspend fun dispatchMotorPayloadToHardware(payload: ByteArray): Boolean {
+    private suspend fun dispatchPayloadToHardware(payload: ByteArray): Boolean {
         val hardwareFrames = if (BlePacketSerializer.isValidFrame(payload)) {
             val leftPwm = payload[2].toInt()
             val rightPwm = payload[3].toInt()
@@ -525,6 +549,7 @@ class AndroidBleGattDriver(
     }
 
     private fun closeGattInternal() {
+        keepAliveScheduler.stop()
         try {
             activeGatt?.disconnect()
             activeGatt?.close()
