@@ -1,9 +1,12 @@
 package com.example.robotjcontrolerfixedcamera_as.ble
 
+import com.example.robotjcontrolerfixedcamera_as.domain.model.LedColor
 import com.example.robotjcontrolerfixedcamera_as.domain.model.MotorCommand
+import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,5 +96,50 @@ class BlePacketSerializerTest {
             byteArrayOf(0x55, 0xAA.toByte(), 0x03, 0x07, 0x01, 0x06),
             pivotLeftFrames[1]
         )
+    }
+
+    @Test
+    fun `physical Apitor Robot J LED frames match 0x55 0xAA 0x04 0x04 color 0x00 0x00 reference vectors`() {
+        val expectedVectors = mapOf(
+            LedColor.OFF to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x00, 0x00, 0x00),
+            LedColor.RED to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x01, 0x00, 0x00),
+            LedColor.ORANGE to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x02, 0x00, 0x00),
+            LedColor.YELLOW to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x03, 0x00, 0x00),
+            LedColor.GREEN to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x04, 0x00, 0x00),
+            LedColor.CYAN to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x05, 0x00, 0x00),
+            LedColor.BLUE to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x06, 0x00, 0x00),
+            LedColor.PURPLE to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x07, 0x00, 0x00),
+            LedColor.WHITE to byteArrayOf(0x55, 0xAA.toByte(), 0x04, 0x04, 0x0A, 0x00, 0x00)
+        )
+
+        assertEquals(LedColor.entries.size, expectedVectors.size)
+        expectedVectors.forEach { (color, expectedFrame) ->
+            val actual = BlePacketSerializer.buildApitorLedFrame(color)
+            assertEquals(BlePacketSerializer.APITOR_LED_FRAME_LENGTH_BYTES, actual.size)
+            assertArrayEquals("Mismatch for $color", expectedFrame, actual)
+            assertFalse("LED frame must never be treated as a 5-byte motor frame", BlePacketSerializer.isValidFrame(actual))
+        }
+    }
+
+    @Test
+    fun `pickNextRandomVisibleColor never selects OFF and never repeats consecutive colors`() {
+        assertEquals(8, LedColor.VISIBLE_COLORS.size)
+        assertFalse(LedColor.VISIBLE_COLORS.contains(LedColor.OFF))
+
+        val seededRandom = Random(42L)
+        var previous: LedColor? = null
+        val seen = mutableSetOf<LedColor>()
+
+        repeat(1_000) {
+            val next = LedColor.pickNextRandomVisibleColor(previousColor = previous, random = seededRandom)
+            assertNotEquals("Keep-alive must never pick OFF", LedColor.OFF, next)
+            if (previous != null) {
+                assertNotEquals("Consecutive keep-alive colors must not repeat", previous, next)
+            }
+            seen.add(next)
+            previous = next
+        }
+
+        assertEquals(LedColor.VISIBLE_COLORS.toSet(), seen)
     }
 }
