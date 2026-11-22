@@ -6,12 +6,10 @@ import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
 import java.io.Closeable
 
 /**
- * Compatibility wrapper around [MlCatDetector] replacing the legacy heuristic `absdiff` 45x45
- * box filter contrast detector and frontal-face Haar cascade (`haarcascade_frontalcatface_extended.xml`).
- *
- * Delegates all cat detection calls to the on-device Machine Learning object detector ([MlCatDetector])
- * so stationary and moving cats viewed from an overhead camera angle are accurately detected while
- * static floor features (cabinet doors, furniture edges, tile seams, and floor reflections) are ignored.
+ * Compatibility wrapper around [MlCatDetector] delegating all overhead cat detection calls
+ * to the custom fine-tuned YOLO11n FP16 LiteRT detector (`cat_detector_yolo11n_fp16.tflite`,
+ * default confidence threshold `0.45f`) so stationary and moving top-down cats are detected
+ * reliably while empty floors, cabinet glare, furniture, and people are ignored.
  */
 class OpenCvCatDetector(
     appContext: Context? = null,

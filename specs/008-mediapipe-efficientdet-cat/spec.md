@@ -1,10 +1,13 @@
 # Feature Specification: High-Resolution Overhead Cat Detection & Reflection Glare Elimination
 
+> [!NOTE]
+> **Superseded**: This specification is superseded by [010-yolo-overhead-cat-detector](../010-yolo-overhead-cat-detector/spec.md), which replaces the MediaPipe Tasks Vision + COCO pretrained EfficientDet-Lite2 backend (`0.60` default threshold) with the custom overhead-fine-tuned YOLO11n FP16 TFLite model running synchronously on Google LiteRT (`0.45` default threshold). The historical specification below is preserved verbatim for traceability.
+
 **Feature Branch**: `008-mediapipe-efficientdet-cat`
 
 **Created**: 2026-11-16
 
-**Status**: Draft
+**Status**: Superseded by [010-yolo-overhead-cat-detector](../010-yolo-overhead-cat-detector/spec.md)
 
 **Input**: User description: "To reliably track your cat from this top-down angle and eliminate reflection false positives, replace the default ML Kit model with the following Android-compatible approache:
 

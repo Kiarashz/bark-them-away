@@ -90,7 +90,7 @@ class CameraFrameAnalyzer(
             lastAnalyzedTimestampMs = nowMs
 
             // Check if a ~5 Hz cat detection tick is due on this frame so we can extract
-            // full-color YUV_420_888 -> ARGB pixels before imageProxy.close() is called (008 FR-004)
+            // full-color YUV_420_888 -> ARGB pixels before imageProxy.close() is called (010 FR-006)
             shouldRunCatThisFrame = isCatDetectionEnabled &&
                 (nowMs - lastCatAnalyzedTimestampMs) >= minCatDetectionIntervalMs &&
                 isCatProcessing.compareAndSet(false, true)
@@ -261,9 +261,9 @@ class CameraFrameAnalyzer(
     }
 
     /**
-     * Converts CameraX YUV_420_888 planes (Y, U, V) into full-color ARGB_8888 pixels so
-     * MediaPipe EfficientDet-Lite2 receives real color/texture cues to distinguish cat fur
-     * from monochromatic cabinet glare and floor reflections (008 FR-004).
+     * Converts CameraX YUV_420_888 planes (Y, U, V) into full-color ARGB_8888 pixels so the
+     * overhead-fine-tuned YOLO11n FP16 LiteRT cat detector receives real color/texture cues
+     * to distinguish cat fur from cabinet glare and floor reflections (010 FR-001, FR-006).
      */
     private fun extractYuv420ToArgb(
         imageProxy: ImageProxy,
