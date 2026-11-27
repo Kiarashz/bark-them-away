@@ -63,3 +63,12 @@ If the overhead camera mount is bumped or shifted during operation:
 - Tap **`Recalibrate Floor`** from the toolbar at any time.
 - If navigation is active, the system safely pauses the robot before unlocking calibration handles.
 - Re-adjust the handles to your 4 floor corners and tap **`Confirm Quad`**.
+
+---
+
+## 3. Overhead Cat Detection & Operating Modes
+
+- **Custom Offline On-Device Detector**: Cat detection runs 100% offline using the bundled overhead-fine-tuned YOLO11n FP16 model (`cat_detector_yolo11n_fp16.tflite`) on Google LiteRT at a `0.45` default confidence threshold (~5 Hz, running off the 30 FPS robot ArUco tracking critical path).
+- **Robot Self-Exclusion**: Detections overlapping the robot's `1.5x`-expanded ArUco marker footprint are automatically ignored so the robot never targets itself.
+- **Manual Mode (Default)**: When a cat is detected, the app highlights the cat on the camera overlay and plays a `100%`-volume random repellent sound (continuing for 15 seconds after the cat leaves view), while the robot only drives where you manually tap inside the calibrated floor quad.
+- **Auto Mode**: When a cat is detected inside the calibrated floor quad, the app plays the `100%`-volume repellent sound and automatically drives the robot toward the cat's floor position.

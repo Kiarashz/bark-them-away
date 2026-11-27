@@ -82,6 +82,12 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 * **FR-DET-03 (Pose Extraction):** Calculate marker centroid $(u,v)$ from 4 detected corner points. Determine heading angle $\theta_{\text{px}}$ relative to image axes from the top-edge vector $(c_1 - c_0)$.
 * **FR-DET-04 (Filtering):** Apply Exponential Moving Average (EMA) or Kalman Filter smoothing to $(x, y, \theta_{\text{floor}})$ to reduce single-frame detection jitter.
 
+### 2.3.1 Overhead Cat Detection Subsystem
+* **FR-CAT-01 (Custom Fine-Tuned Offline Model):** Run the bundled custom overhead-fine-tuned single-class (`"cat"`) YOLO11n FP16 TFLite model (`app/src/main/assets/cat_detector_yolo11n_fp16.tflite`, ~5.07 MB, stored uncompressed) synchronously on-device via Google LiteRT (`com.google.ai.edge.litert:litert`) with 4 CPU threads and zero network dependency.
+* **FR-CAT-02 (Direct-Buffer ~5 Hz Conflated Execution):** Extract upright full-color `RGB` (`448 x 448 x 3`, normalized to `[0.0, 1.0]`) at ~5 Hz off the 30 FPS ArUco marker critical path without intermediate `Bitmap` copies or async callback stalls so robot tracking and `< 80 ms` control responsiveness remain unblocked.
+* **FR-CAT-03 (Decoding, Thresholding & NMS):** Decode single-class `[cx, cy, w, h, score]` outputs across `[1, 5, N]` and `[1, N, 5]` layouts (auto-normalizing pixel-scaled coordinates), enforce a default confidence threshold of `0.45` (`DetectedCat.MIN_CAT_CONFIDENCE`, configurable), and apply greedy NMS (`0.45` IoU, max `5` candidates per frame).
+* **FR-CAT-04 (Safety & Downstream Integration):** Clamp boxes to frame boundaries, reject boxes smaller than `8 px`, exclude any candidate overlapping the robot's `1.5x`-expanded ArUco marker chassis footprint (`>= 15%`), trigger `100%`-volume random repellent audio alerts (with `15 s` holdover) in both Manual and Auto modes, and project `groundContactPx` through homography $H$ to dispatch Waypoint B in Auto Mode.
+
 ### 2.4 Waypoint Navigation & Motion Controller
 * **FR-NAV-01 (Waypoint Setup):** Support setting Waypoint A (Start) and Waypoint B (Target) via direct screen taps on camera view or floor coordinate input fields.
 * **FR-NAV-02 (Target Tolerance):** Configurable arrival tolerance radius $R_{\text{target}}$ (default $0.05\text{ m}$ / $5\text{ cm}$). Navigation state switches to `ARRIVED` when $d = \sqrt{(x_B - x)^2 + (y_B - y)^2} \le R_{\text{target}}$.
