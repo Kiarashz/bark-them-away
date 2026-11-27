@@ -65,16 +65,16 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 * **FR-CAM-04 (Frame Rate):** Maintain continuous background frame acquisition at $\ge 30\text{ FPS}$.
 * **FR-CAM-05 (Ultra-Wide 0.5x Zoom Ratio):** Configure CameraX `CameraControl.setLinearZoom(0f)` and observe `CameraInfo.getZoomState()` to apply `CameraControl.setZoomRatio(0.5f.coerceIn(minZoomRatio, maxZoomRatio))` once the Camera2 session reports hardware zoom bounds, ensuring the logical camera switches to the physical ultra-wide lens (`.5x`) to capture the entire room floor area.
 
-### 2.2 Floor-Plane Homography & Perspective Correction
-* **FR-HOM-01 (Interactive Calibration):** Provide an interactive setup screen allowing the operator to tap and drag 4 handle points $(p_0, p_1, p_2, p_3)$ on the live camera preview corresponding to the corners of a known rectangular floor area.
-* **FR-HOM-02 (Dynamic On-Demand Recalibration):** Calibration is **not a one-time task**. Since the phone position or camera mount perspective may be disturbed or shifted, the system MUST allow the operator to initiate a **Recalibrate** workflow at any time from the UI toolbar. Initiating recalibration unlocks the 4 corner drag handles on the camera preview and updates the homography matrix $H$ dynamically upon confirmation.
-* **FR-HOM-03 (Metric Destination Quad):** Map the 4 image plane points $(u_i, v_i)$ to user-specified metric plane coordinates $(x_i, y_i)$ in meters (e.g., a $2.0\text{m} \times 1.5\text{m}$ grid) or normalized floor coordinates $[0.0, 1.0] \times [0.0, 1.0]$.
-* **FR-HOM-04 (Matrix Computation):** Compute the $3 \times 3$ perspective transformation matrix $H$ using OpenCV `Imgproc.getPerspectiveTransform(srcMat, dstMat)`.
-* **FR-HOM-05 (Coordinate Mapping):** Project raw marker image coordinates $(u, v)$ to real-world floor coordinates $(x, y)$ using the projective relation:
+### 2.2 Floor-Plane Homography & ArUco Auto-Calibration
+* **FR-HOM-01 (Stationary ArUco Auto-Calibration):** Solve the 3D metric floor plane automatically using Camera2 optical intrinsics (`0.5x` ultra-wide physical sub-camera when active) and `1..3` stationary burst-averaged observations of a known-size printed ArUco marker (`10.0 cm` default, `2.0–100.0 cm` configurable) via `Calib3d.solvePnPGeneric(SOLVEPNP_IPPE_SQUARE)`—with zero physical floor rectangle markings required.
+* **FR-HOM-02 (Dynamic On-Demand Recalibration):** Calibration is **not a one-time task**. Since the phone position or camera mount perspective may be disturbed or shifted, the system MUST allow the operator to initiate a **Recalibrate Floor** workflow at any time from the UI toolbar. Initiating recalibration halts active navigation and zeroes motors before entering full-screen calibration mode to re-run Auto-Calibration (with optional `1..3` multi-spot refinement) and inspect the `0.5 m` perspective-aligned verification grid.
+* **FR-HOM-03 (Decoupled Safe Drive Boundary):** Four draggable corner handles (`B0..B3`) define an independent convex keep-in boundary (safe drive zone) used for tap-to-drive validation, autonomous cat-target containment, and out-of-bounds emergency stops without altering or distorting the auto-calibrated metric floor transform $H$.
+* **FR-HOM-04 (Metric Plane Projection Synthesis):** Compile the solved 3D floor plane $(\mathbf{n}, d)$ and camera intrinsics $K$ into a $3 \times 3$ projective homography pair $(H, H^{-1})$ anchored to a fixed floor origin independent of the safe drive boundary handles.
+* **FR-HOM-05 (Coordinate Mapping):** Project raw marker image coordinates $(u, v)$ to real-world floor coordinates $(x, y)$ in meters using the projective relation:
   $$\begin{bmatrix} x' \\ y' \\ w \end{bmatrix} = H \cdot \begin{bmatrix} u \\ v \\ 1 \end{bmatrix}, \quad x = \frac{x'}{w}, \quad y = \frac{y'}{w}$$
 * **FR-HOM-06 (Heading Transformation):** Transform heading vectors by projecting both the marker center point $P_{\text{center}}(u, v)$ and a forward orientation point $P_{\text{forward}}(u + \cos\theta_{\text{px}}, v + \sin\theta_{\text{px}})$ through $H$ into floor coordinates to compute the true ground heading angle:
   $$\theta_{\text{floor}} = \text{atan2}(y_{\text{forward}} - y_{\text{center}}, x_{\text{forward}} - x_{\text{center}})$$
-* **FR-HOM-07 (Calibration Persistence & Reset):** Persist homography quad points in app preferences across app restarts. Provide a "Reset Calibration" button to reset handles to default image frame corners.
+* **FR-HOM-07 (Calibration Persistence & Reset):** Persist the solved $3 \times 3$ matrix $H$ (lossless IEEE-754 doubles), configured marker side length, and safe drive boundary handles in Schema v2 preferences across app restarts (clearing legacy v1 rectangle calibrations safely). Provide a "Reset" button to clear samples and restore default inset boundary corners.
 
 ### 2.3 Fiducial Tag Detection & Pose Estimation
 * **FR-DET-01 (Dictionary Support):** Support OpenCV ArUco dictionaries `DICT_4X4_50` or `DICT_6X6_250`.
@@ -120,7 +120,7 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 
 ### 2.6 UI/UX Overlay & Telemetry HUD
 * **FR-UI-01 (Live View & Camera Feed):** Dedicated upper camera preview viewport (`Modifier.weight(1f)`) hosting graphical overlays above the `TelemetryHudPanel` so the HUD panel never occludes the bottom of the camera frame where the robot operates under the phone.
-* **FR-UI-02 (Homography Overlay & Calibration Mode):** Quadrilateral bounding box with 4 draggable corner handles representing floor calibration zone. Handles are draggable whenever recalibration mode is toggled ON.
+* **FR-UI-02 (Auto-Calibration Grid & Safe Drive Boundary Overlay):** Perspective-projected `0.5 m` metric verification grid during full-screen calibration, captured sample spot indicators (`#1..#3`), and convex 4-corner safe drive boundary (`B0..B3`) with draggable handles whenever recalibration mode is toggled ON.
 * **FR-UI-03 (Robot Overlay):** Visual bounding box around detected ArUco tag, tag ID text label, center point indicator, and directional heading arrow.
 * **FR-UI-04 (Path & Waypoint Visualization):** Green marker for Point A, Red marker with circle radius for Point B, and dynamic path vector line connecting Robot -> Point B.
 * **FR-UI-05 (Telemetry HUD Panel):**
@@ -232,7 +232,7 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 * **Symptom:** Overhead phone is bumped or camera angle changes during operation.
 * **Mitigation Protocol:**
   * If tracking error or cross-track deviation increases unexpectedly, operator can tap **Recalibrate Floor**.
-  * Tapping "Recalibrate" halts any active navigation loop, opens the 4-point calibration handle overlay, and allows instant adjustment and re-computation of the $3 \times 3$ homography matrix $H$.
+  * Tapping "Recalibrate Floor" halts any active navigation loop, opens the full-screen ArUco Auto-Calibration overlay, and allows one-tap re-solving of the floor plane (or 2–3 spot refinement) and safe drive boundary adjustment without measuring floor rectangles.
 
 ### 5.3 Wheel Slip, Drift & Overshooting
 * **Symptom:** Robot loses physical traction on smooth tiles/hardwood floor or overshoots target due to motor momentum.
@@ -249,8 +249,8 @@ To ensure thread isolation, smooth UI responsiveness (60 FPS rendering), and str
 
 ### 5.5 Out-of-Bounds Detection
 * **Mitigation Protocol:**
-  * Test if transformed floor coordinate $(x, y)$ falls outside normalized boundary $[0.0, 1.0] \times [0.0, 1.0]$.
-  * If robot leaves calibrated boundary, trigger `TRACKING_LOST` / `EMERGENCY_STOP` to avoid driving into walls or furniture outside fixed camera visibility.
+  * Test if transformed floor coordinate $(x, y)$ lies inside the operator's convex 4-corner **Safe Drive Boundary**.
+  * If robot leaves the safe drive boundary, trigger immediate `EMERGENCY_STOP` to avoid driving into walls, furniture, or areas outside fixed camera visibility.
 
 ---
 

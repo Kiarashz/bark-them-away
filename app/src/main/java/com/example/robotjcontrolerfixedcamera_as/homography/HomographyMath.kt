@@ -123,6 +123,46 @@ object HomographyMath : HomographySolver {
         return isConvex && polygonAreaPx2(corners) >= MIN_CALIBRATION_QUAD_AREA_PX2
     }
 
+    /**
+     * Returns true iff [point] lies inside or on the boundary of the 4-corner convex polygon [quadCorners]
+     * (supporting both clockwise and counter-clockwise vertex ordering).
+     */
+    fun isPointInsideConvexQuad(point: Point2D, quadCorners: List<Point2D>): Boolean {
+        if (quadCorners.size != 4) return false
+        var hasPositive = false
+        var hasNegative = false
+        for (i in 0 until 4) {
+            val a = quadCorners[i]
+            val b = quadCorners[(i + 1) % 4]
+            val cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
+            if (cross > 1e-9) {
+                hasPositive = true
+            } else if (cross < -1e-9) {
+                hasNegative = true
+            }
+            if (hasPositive && hasNegative) return false
+        }
+        return true
+    }
+
+    /**
+     * Multiplies two row-major 3x3 matrices [a] * [b].
+     */
+    fun multiply3x3(a: DoubleArray, b: DoubleArray): DoubleArray {
+        require(a.size == 9 && b.size == 9) { "Expected 9-element 3x3 matrices" }
+        val out = DoubleArray(9)
+        for (row in 0 until 3) {
+            val r = row * 3
+            for (col in 0 until 3) {
+                out[r + col] =
+                    a[r] * b[col] +
+                    a[r + 1] * b[3 + col] +
+                    a[r + 2] * b[6 + col]
+            }
+        }
+        return out
+    }
+
     fun determinant3x3(m: DoubleArray): Double {
         require(m.size == 9) { "Expected 9-element 3x3 matrix" }
         return m[0] * (m[4] * m[8] - m[5] * m[7]) -
@@ -159,7 +199,7 @@ object HomographyMath : HomographySolver {
      * Solves the 8x8 linear system A * h = b for the 8 projective parameters h0..h7 (with h8 = 1.0)
      * using Gaussian elimination with partial pivoting.
      */
-    private fun solvePerspectiveTransform(src: List<Point2D>, dst: List<Point2D>): DoubleArray {
+    internal fun solvePerspectiveTransform(src: List<Point2D>, dst: List<Point2D>): DoubleArray {
         val a = Array(8) { DoubleArray(8) }
         val b = DoubleArray(8)
 

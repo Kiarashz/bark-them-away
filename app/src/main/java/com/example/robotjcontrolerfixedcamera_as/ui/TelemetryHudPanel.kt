@@ -491,7 +491,7 @@ fun TelemetryHudPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "BOUNDARY FAULT: Robot outside calibrated floor quad [0..1]²",
+                        text = "BOUNDARY FAULT: Robot outside safe drive boundary",
                         color = Color(0xFFFF8A80),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold

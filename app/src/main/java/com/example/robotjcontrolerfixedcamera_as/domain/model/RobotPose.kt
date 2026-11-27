@@ -10,11 +10,14 @@ data class RobotPose(
     val rawCentroidPx: Point2D,
     val rawCornersPx: List<Point2D>,
     val markerId: Int,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val isWithinSafeBoundary: Boolean? = null
 ) {
     /**
-     * True iff normalizedPosition lies inside the calibrated floor quad [0.0, 1.0] x [0.0, 1.0].
+     * True iff the robot lies inside the active convex safe drive boundary (or legacy [0.0, 1.0]^2
+     * normalized floor quad when [isWithinSafeBoundary] is null).
      */
     val isWithinBounds: Boolean
-        get() = normalizedPosition.x in 0.0..1.0 && normalizedPosition.y in 0.0..1.0
+        get() = isWithinSafeBoundary
+            ?: (normalizedPosition.x in 0.0..1.0 && normalizedPosition.y in 0.0..1.0)
 }

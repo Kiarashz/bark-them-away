@@ -17,6 +17,10 @@ sealed interface ControllerIntent {
     data class ManualDriveChanged(val leftPwm: Int, val rightPwm: Int) : ControllerIntent
     data object ToggleRecalibrateClicked : ControllerIntent
     data class UpdateCalibrationHandle(val index: Int, val newPointPx: Point2D) : ControllerIntent
+    data class MarkerSizeCmChanged(val inputText: String) : ControllerIntent
+    data object AutoCalibrateClicked : ControllerIntent
+    data object AddCalibrationSampleClicked : ControllerIntent
+    data object ConfirmAutoCalibrationClicked : ControllerIntent
     data class ConfirmCalibrationClicked(
         val floorWidthMeters: Double = 2.0,
         val floorHeightMeters: Double = 1.5

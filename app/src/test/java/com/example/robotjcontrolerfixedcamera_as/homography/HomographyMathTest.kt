@@ -163,4 +163,48 @@ class HomographyMathTest {
         assertEquals(0.5, pos2.x, 1e-6)
         assertEquals(0.75, pos2.y, 1e-6)
     }
+
+    @Test
+    fun `isPointInsideConvexQuad accurately classifies interior, edge, vertex, and exterior points`() {
+        val irregularConvexQuad = listOf(
+            Point2D(120.0, 180.0),
+            Point2D(780.0, 230.0),
+            Point2D(890.0, 960.0),
+            Point2D(80.0, 840.0)
+        )
+
+        assertTrue(HomographyMath.isPointInsideConvexQuad(Point2D(450.0, 500.0), irregularConvexQuad))
+        assertTrue(HomographyMath.isPointInsideConvexQuad(Point2D(120.0, 180.0), irregularConvexQuad)) // vertex
+        assertTrue(HomographyMath.isPointInsideConvexQuad(Point2D(450.0, 205.0), irregularConvexQuad)) // top edge
+        assertFalse(HomographyMath.isPointInsideConvexQuad(Point2D(50.0, 500.0), irregularConvexQuad))
+        assertFalse(HomographyMath.isPointInsideConvexQuad(Point2D(860.0, 200.0), irregularConvexQuad))
+
+        // Counter-clockwise winding works identically
+        assertTrue(HomographyMath.isPointInsideConvexQuad(Point2D(450.0, 500.0), irregularConvexQuad.reversed()))
+        assertFalse(HomographyMath.isPointInsideConvexQuad(Point2D(50.0, 500.0), irregularConvexQuad.reversed()))
+    }
+
+    @Test
+    fun `withUpdatedSafeBoundary preserves bitwise-identical matrixH and inverseMatrixH`() {
+        val initialQuad = listOf(
+            Point2D(100.0, 100.0),
+            Point2D(500.0, 100.0),
+            Point2D(500.0, 400.0),
+            Point2D(100.0, 400.0)
+        )
+        val cal = solver.computeHomography(initialQuad, 2.0, 1.5)
+        val shrunkQuad = listOf(
+            Point2D(160.0, 140.0),
+            Point2D(440.0, 160.0),
+            Point2D(460.0, 360.0),
+            Point2D(140.0, 350.0)
+        )
+        val updated = cal.withUpdatedSafeBoundary(shrunkQuad)
+
+        assertTrue(cal.matrixH.contentEquals(updated.matrixH))
+        assertTrue(cal.inverseMatrixH.contentEquals(updated.inverseMatrixH))
+        assertEquals(shrunkQuad, updated.imageCornersPx)
+        assertTrue(updated.isImagePointInSafeBoundary(Point2D(300.0, 250.0)))
+        assertFalse(updated.isImagePointInSafeBoundary(Point2D(110.0, 110.0)))
+    }
 }

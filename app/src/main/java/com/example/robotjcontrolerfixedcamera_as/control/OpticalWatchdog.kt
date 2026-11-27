@@ -80,7 +80,7 @@ class OpticalWatchdog(
                 shouldZeroMotors = true,
                 shouldSendEmergencyStopBurst = true,
                 remainingRecoveryMs = 0L,
-                alertMessage = "OUT OF BOUNDS: Robot exited calibrated floor quad (norm=(%.2f, %.2f)). Emergency Stop triggered.".format(
+                alertMessage = "OUT OF BOUNDS: Robot exited safe drive boundary (norm=(%.2f, %.2f)). Emergency Stop triggered.".format(
                     latestPose.normalizedPosition.x,
                     latestPose.normalizedPosition.y
                 )
