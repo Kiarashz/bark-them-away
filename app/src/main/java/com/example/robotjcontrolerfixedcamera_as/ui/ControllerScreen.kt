@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -338,21 +339,24 @@ fun ControllerScreen(
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
-
-                if (telemetry.isRecalibrating) {
-                    CalibrationOverlayBar(
-                        sessionState = calibrationSession,
-                        editingCornersPx = editingCornersPx,
-                        onIntent = viewModel::onIntent,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    )
-                }
             }
 
-            if (!telemetry.isRecalibrating) {
+            if (telemetry.isRecalibrating) {
+                CalibrationOverlayBar(
+                    sessionState = calibrationSession,
+                    editingCornersPx = editingCornersPx,
+                    onIntent = viewModel::onIntent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (telemetry.systemState == SystemState.EMERGENCY_STOP) {
+                    EmergencyStopModal(
+                        telemetry = telemetry,
+                        onAcknowledge = {
+                            viewModel.onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
+                        }
+                    )
+                }
+            } else {
                 TelemetryHudPanel(
                     telemetry = telemetry,
                     waypoints = waypoints,
@@ -361,21 +365,14 @@ fun ControllerScreen(
                     onIntent = viewModel::onIntent,
                     modifier = Modifier.fillMaxWidth()
                 )
-            } else if (telemetry.systemState == SystemState.EMERGENCY_STOP) {
-                EmergencyStopModal(
-                    telemetry = telemetry,
-                    onAcknowledge = {
-                        viewModel.onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
-                    }
-                )
             }
         }
     }
 }
 
 /**
- * Compact floating bottom control bar rendered over the full-screen camera feed during
- * stationary ArUco automatic floor calibration and safe drive boundary adjustment.
+ * Compact bottom control bar docked below the camera preview during stationary ArUco
+ * automatic floor calibration and safe drive boundary adjustment so corner handles remain unobstructed.
  */
 @Composable
 fun CalibrationOverlayBar(
@@ -397,7 +394,7 @@ fun CalibrationOverlayBar(
     Surface(
         modifier = modifier,
         color = Color(0xE0121212),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     ) {
         Column(
             modifier = Modifier
@@ -437,7 +434,10 @@ fun CalibrationOverlayBar(
                         ),
                         color = Color(0xFF80DEEA),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 } else {
                     Text(
@@ -459,7 +459,11 @@ fun CalibrationOverlayBar(
                 text = displayMessage,
                 color = if (isWarning) Color(0xFFFF8A80) else Color(0xFFE0F7FA),
                 fontSize = 12.sp,
-                fontWeight = if (isWarning) FontWeight.SemiBold else FontWeight.Normal
+                lineHeight = 15.sp,
+                fontWeight = if (isWarning) FontWeight.SemiBold else FontWeight.Normal,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
             // 3. Marker Side Length Input + Auto-Calibrate / Add Sample button
