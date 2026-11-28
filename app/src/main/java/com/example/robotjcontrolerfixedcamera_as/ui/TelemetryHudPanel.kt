@@ -1,6 +1,5 @@
 package com.example.robotjcontrolerfixedcamera_as.ui
 
-import android.os.PowerManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,12 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
+import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalStatusFormatter
 import kotlin.math.roundToInt
 
 /**
@@ -99,47 +100,60 @@ fun TelemetryHudPanel(
                 )
             }
 
-            // State, BLE Status & Floor Calibration Controls Row
+            // Row 1: Full-width System State & Fixed Single-Line Thermal Badge
+            val thermalBadge = ThermalStatusFormatter.format(telemetry.thermalStatusLevel)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "State: ${telemetry.systemState.name}",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodySmall
+                Text(
+                    text = "State: ${telemetry.systemState.name}",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
+
+                Text(
+                    text = thermalBadge.label,
+                    color = if (thermalBadge.isThrottled) Color(0xFFFF7043) else Color(0xFF81C784),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier
+                        .background(
+                            color = if (thermalBadge.isThrottled) Color(0x44FF5722) else Color(0x224CAF50),
+                            shape = RoundedCornerShape(6.dp)
                         )
-                        val isThermalThrottled = telemetry.thermalStatusLevel >= PowerManager.THERMAL_STATUS_SEVERE
-                        Text(
-                            text = if (isThermalThrottled) {
-                                "THERMAL THROTTLE (720p•15FPS•ROI)"
-                            } else {
-                                "Thermal: OK"
-                            },
-                            color = if (isThermalThrottled) Color(0xFFFF7043) else Color(0xFF81C784),
-                            fontSize = 10.sp,
-                            fontWeight = if (isThermalThrottled) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier
-                                .background(
-                                    color = if (isThermalThrottled) Color(0x44FF5722) else Color(0x224CAF50),
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                    Text(
-                        text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
-                        color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+
+            // Row 2: Full-width BLE Status & Floor Calibration / Connection Controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
+                    color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
