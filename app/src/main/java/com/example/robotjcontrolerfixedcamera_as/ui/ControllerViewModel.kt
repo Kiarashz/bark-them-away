@@ -10,6 +10,9 @@ import com.example.robotjcontrolerfixedcamera_as.control.ClosedLoopNavigationCoo
 import com.example.robotjcontrolerfixedcamera_as.control.OpticalWatchdog
 import com.example.robotjcontrolerfixedcamera_as.control.PidMotionController
 import com.example.robotjcontrolerfixedcamera_as.control.WatchdogAction
+import com.example.robotjcontrolerfixedcamera_as.domain.model.ArUcoCalibrationSample
+import com.example.robotjcontrolerfixedcamera_as.domain.model.AutoCalibrationSessionState
+import com.example.robotjcontrolerfixedcamera_as.domain.model.CameraIntrinsics
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedMarker
 import com.example.robotjcontrolerfixedcamera_as.domain.model.HomographyCalibration
@@ -21,11 +24,14 @@ import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
 import com.example.robotjcontrolerfixedcamera_as.domain.state.SystemStateMachine
+import com.example.robotjcontrolerfixedcamera_as.homography.ArUcoFloorCalibrator
+import com.example.robotjcontrolerfixedcamera_as.homography.AutoCalibrationSolveResult
+import com.example.robotjcontrolerfixedcamera_as.homography.BurstCaptureUpdate
 import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
+import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationSampleCollector
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographySolver
-import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager
-import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationPolicy
+import com.example.robotjcontrolerfixedcamera_as.vision.Camera2IntrinsicsExtractor
 import com.example.robotjcontrolerfixedcamera_as.vision.PoseSmoother
 import kotlin.random.Random
 import kotlinx.coroutines.Job
@@ -38,8 +44,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates operator UI intents, SystemStateMachine transitions, BLE motor actuation,
- * live ArUco marker vision telemetry, 4-point floor homography projection, direct tap-to-drive
- * Point B destination selection (with implied Point A from the robot's standing position),
+ * live ArUco marker vision telemetry, stationary ArUco `solvePnP` automatic floor calibration,
+ * decoupled 4-point convex safe drive boundary management, direct tap-to-drive Point B selection,
  * automatic cat detection targeting with random repellent sound playback (and 15s holdover),
  * 20 Hz closed-loop PID navigation, and real-time TelemetrySnapshot updates.
  */
@@ -51,13 +57,26 @@ class ControllerViewModel(
     private val groundPoseSmoother: PoseSmoother = PoseSmoother(),
     private val pidController: PidMotionController = PidMotionController(),
     private val opticalWatchdog: OpticalWatchdog = OpticalWatchdog(),
-    private val thermalAdaptationManager: ThermalAdaptationManager = ThermalAdaptationManager(),
+    private val thermalAdaptationManager: com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager =
+        com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager(),
     private val repellentSoundPlayer: RepellentSoundPlayer = NoOpRepellentSoundPlayer,
     private val random: Random = Random.Default,
-    private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
+    private val clockMs: () -> Long = { SystemClock.elapsedRealtime() },
+    private val arUcoFloorCalibrator: ArUcoFloorCalibrator = ArUcoFloorCalibrator(),
+    private val calibrationSampleCollector: CalibrationSampleCollector = CalibrationSampleCollector()
 ) : ViewModel() {
 
-    private val _telemetry = MutableStateFlow(TelemetrySnapshot())
+    private val initialLoadResult = calibrationRepository.loadCalibrationWithMigrationStatus()
+
+    private val _telemetry = MutableStateFlow(
+        TelemetrySnapshot(
+            alertMessage = if (initialLoadResult.wasLegacyCleared) {
+                "Floor calibration upgraded to ArUco Auto-Calibration. Tap 'Recalibrate Floor' to auto-calibrate."
+            } else {
+                null
+            }
+        )
+    )
     val telemetry: StateFlow<TelemetrySnapshot> = _telemetry.asStateFlow()
 
     private val _detectedMarker = MutableStateFlow<DetectedMarker?>(null)
@@ -67,22 +86,39 @@ class ControllerViewModel(
     val analyzedFrameSize: StateFlow<Pair<Int, Int>> = _analyzedFrameSize.asStateFlow()
 
     private val _calibration = MutableStateFlow(
-        calibrationRepository.loadOrDefault(DEFAULT_FRAME_WIDTH, DEFAULT_FRAME_HEIGHT)
+        initialLoadResult.calibration
+            ?: calibrationRepository.createDefaultCalibration(DEFAULT_FRAME_WIDTH, DEFAULT_FRAME_HEIGHT)
     )
     val calibration: StateFlow<HomographyCalibration> = _calibration.asStateFlow()
 
     private val _editingCornersPx = MutableStateFlow(_calibration.value.imageCornersPx)
     val editingCornersPx: StateFlow<List<Point2D>> = _editingCornersPx.asStateFlow()
 
+    private val _isFloorCalibrated = MutableStateFlow(initialLoadResult.calibration != null)
+    val isFloorCalibrated: StateFlow<Boolean> = _isFloorCalibrated.asStateFlow()
+
+    private val _calibrationSession = MutableStateFlow(
+        AutoCalibrationSessionState(
+            markerSizeInputText = formatMarkerSizeCm(initialLoadResult.markerSizeCm),
+            parsedMarkerSizeCm = initialLoadResult.markerSizeCm,
+            candidateCalibration = initialLoadResult.calibration
+        )
+    )
+    val calibrationSession: StateFlow<AutoCalibrationSessionState> = _calibrationSession.asStateFlow()
+
     private val _waypoints = MutableStateFlow(NavigationWaypoints())
     val waypoints: StateFlow<NavigationWaypoints> = _waypoints.asStateFlow()
 
-    private val _thermalPolicy = MutableStateFlow(ThermalAdaptationPolicy())
-    val thermalPolicy: StateFlow<ThermalAdaptationPolicy> = _thermalPolicy.asStateFlow()
+    private val _thermalPolicy = MutableStateFlow(
+        com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationPolicy()
+    )
+    val thermalPolicy: StateFlow<com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationPolicy> =
+        _thermalPolicy.asStateFlow()
 
-    private var hasInitializedDefaultFrameSize = calibrationRepository.hasSavedCalibration()
-    private var isHomographyCalibrated: Boolean = true
+    private var hasInitializedDefaultFrameSize = initialLoadResult.calibration != null
     private var preEditCalibration: HomographyCalibration? = null
+    private var preEditIsFloorCalibrated: Boolean = initialLoadResult.calibration != null
+    private var latestCameraIntrinsics: CameraIntrinsics? = null
     private var repellentHoldoverJob: Job? = null
     private var lastCatDetectedTimestampMs: Long = 0L
 
@@ -110,7 +146,7 @@ class ControllerViewModel(
                             _waypoints.value.toleranceRadiusMeters * 100.0
                         )
                     } else {
-                        "ARRIVED at Point B (within %.0f cm)! Tap anywhere on the floor to send robot to a new Point B.".format(
+                        "ARRIVED at Point B (within %.0f cm)! Tap inside safe drive boundary to set a new Point B.".format(
                             _waypoints.value.toleranceRadiusMeters * 100.0
                         )
                     }
@@ -169,9 +205,22 @@ class ControllerViewModel(
     }
 
     /**
+     * Supplies upright [CameraIntrinsics] extracted from CameraX/Camera2 for the active lens.
+     */
+    fun onCameraIntrinsicsUpdated(intrinsics: CameraIntrinsics) {
+        latestCameraIntrinsics = intrinsics
+        val warning = if (intrinsics.isEstimated) {
+            "Camera optics estimated — multi-spot Add Sample recommended for best accuracy."
+        } else {
+            null
+        }
+        _calibrationSession.update { it.copy(intrinsicsWarning = warning) }
+    }
+
+    /**
      * Receives real-time vision pipeline outputs from [com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer],
-     * projects marker centroid and heading through the active 3x3 homography matrix H into ground coordinates,
-     * applies circular/coordinate EMA smoothing, and updates passive navigation error preview when idle/ready.
+     * feeds any active ArUco auto-calibration burst, projects marker centroid and heading through the active
+     * 3x3 homography matrix H into ground coordinates, applies smoothing, and updates passive preview telemetry.
      */
     fun onVisionFrameProcessed(
         marker: DetectedMarker?,
@@ -182,7 +231,7 @@ class ControllerViewModel(
         _detectedMarker.value = marker
         if (frameWidthPx > 0 && frameHeightPx > 0) {
             _analyzedFrameSize.value = Pair(frameWidthPx, frameHeightPx)
-            if (!hasInitializedDefaultFrameSize && !_telemetry.value.isRecalibrating) {
+            if (!hasInitializedDefaultFrameSize && !_telemetry.value.isRecalibrating && !_isFloorCalibrated.value) {
                 hasInitializedDefaultFrameSize = true
                 val defaultCal = calibrationRepository.createDefaultCalibration(
                     frameWidthPx = frameWidthPx,
@@ -192,6 +241,13 @@ class ControllerViewModel(
                 )
                 _calibration.value = defaultCal
                 _editingCornersPx.value = defaultCal.imageCornersPx
+            }
+        }
+
+        if (_telemetry.value.isRecalibrating) {
+            _calibrationSession.update { it.copy(isMarkerCurrentlyVisible = marker != null) }
+            if (calibrationSampleCollector.isActive) {
+                processCalibrationBurstFrame(marker)
             }
         }
 
@@ -206,6 +262,7 @@ class ControllerViewModel(
                 headingRadPx = m.headingRadPx,
                 matrixH = activeCal.matrixH
             )
+            val rawInSafeBoundary = activeCal.isFloorPointInSafeBoundary(rawFloorPos)
             val unsmoothedPose = RobotPose(
                 positionMeters = rawFloorPos,
                 normalizedPosition = Point2D(rawFloorPos.x / floorW, rawFloorPos.y / floorH),
@@ -213,12 +270,16 @@ class ControllerViewModel(
                 rawCentroidPx = m.centroidPx,
                 rawCornersPx = m.cornersPx,
                 markerId = m.id,
-                timestampMs = m.timestampMs
+                timestampMs = m.timestampMs,
+                isWithinSafeBoundary = rawInSafeBoundary
             )
             groundPoseSmoother.smoothPose(
                 pose = unsmoothedPose,
                 floorWidthMeters = floorW,
-                floorHeightMeters = floorH
+                floorHeightMeters = floorH,
+                isWithinSafeBoundaryCheck = { filteredPos ->
+                    activeCal.isFloorPointInSafeBoundary(filteredPos)
+                }
             )
         } ?: run {
             groundPoseSmoother.reset()
@@ -270,7 +331,6 @@ class ControllerViewModel(
             )
         }
 
-        // Recompute thermal ROI crop around the latest upright marker centroid (or revert to null if lost)
         val (currentW, currentH) = _analyzedFrameSize.value
         _thermalPolicy.value = thermalAdaptationManager.onThermalStatusChanged(
             thermalStatus = _telemetry.value.thermalStatusLevel,
@@ -278,6 +338,89 @@ class ControllerViewModel(
             frameWidthPx = currentW,
             frameHeightPx = currentH
         )
+    }
+
+    private fun processCalibrationBurstFrame(marker: DetectedMarker?) {
+        val update = calibrationSampleCollector.onFrame(marker, clockMs()) ?: return
+        when (update) {
+            is BurstCaptureUpdate.InProgress -> {
+                _calibrationSession.update { current ->
+                    current.copy(
+                        isCapturingBurst = true,
+                        captureProgressFrames = update.collectedFrames,
+                        captureTargetFrames = update.targetFrames,
+                        statusMessage = "Capturing steady marker (${update.collectedFrames}/${update.targetFrames})...",
+                        isErrorStatus = false
+                    )
+                }
+            }
+
+            is BurstCaptureUpdate.Failed -> {
+                _calibrationSession.update { current ->
+                    current.copy(
+                        isCapturingBurst = false,
+                        captureProgressFrames = 0,
+                        statusMessage = update.reason,
+                        isErrorStatus = true
+                    )
+                }
+                _telemetry.update { it.copy(alertMessage = update.reason) }
+            }
+
+            is BurstCaptureUpdate.Completed -> {
+                val (frameW, frameH) = _analyzedFrameSize.value
+                val intrinsics = (latestCameraIntrinsics ?: Camera2IntrinsicsExtractor.buildDefaultFovIntrinsics(
+                    rawWidthPx = frameW,
+                    rawHeightPx = frameH,
+                    rotationDegrees = 0
+                )).scaledToFrame(frameW, frameH)
+
+                val currentSamples = _calibrationSession.value.samples
+                val proposedSamples = currentSamples + update.sample
+                val boundary = _editingCornersPx.value
+                val safeBoundary = if (boundary.size == 4 && HomographyMath.isStrictlyConvexQuad(boundary)) {
+                    boundary
+                } else {
+                    CalibrationRepository.defaultInsetCorners(frameW.toDouble(), frameH.toDouble())
+                }
+
+                when (val result = arUcoFloorCalibrator.calibrateFloor(proposedSamples, intrinsics, safeBoundary)) {
+                    is AutoCalibrationSolveResult.Failure -> {
+                        _calibrationSession.update { current ->
+                            current.copy(
+                                isCapturingBurst = false,
+                                captureProgressFrames = 0,
+                                statusMessage = result.reason,
+                                isErrorStatus = true
+                            )
+                        }
+                        _telemetry.update { it.copy(alertMessage = result.reason) }
+                    }
+
+                    is AutoCalibrationSolveResult.Success -> {
+                        val cal = result.calibration
+                        _calibration.value = cal
+                        groundPoseSmoother.reset()
+                        val summary = buildSolvedStatusSummary(
+                            sampleCount = proposedSamples.size,
+                            cal = cal,
+                            warning = result.qualityWarning
+                        )
+                        _calibrationSession.update { current ->
+                            current.copy(
+                                isCapturingBurst = false,
+                                captureProgressFrames = update.sample.frameCount,
+                                samples = proposedSamples,
+                                candidateCalibration = cal,
+                                statusMessage = summary,
+                                isErrorStatus = result.qualityWarning != null
+                            )
+                        }
+                        _telemetry.update { it.copy(alertMessage = summary) }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -327,10 +470,11 @@ class ControllerViewModel(
                 index = intent.index,
                 newPointPx = intent.newPointPx
             )
-            is ControllerIntent.ConfirmCalibrationClicked -> handleConfirmCalibration(
-                floorWidthMeters = intent.floorWidthMeters,
-                floorHeightMeters = intent.floorHeightMeters
-            )
+            is ControllerIntent.MarkerSizeCmChanged -> handleMarkerSizeCmChanged(intent.inputText)
+            ControllerIntent.AutoCalibrateClicked -> handleStartBurstCapture(isAddSample = false)
+            ControllerIntent.AddCalibrationSampleClicked -> handleStartBurstCapture(isAddSample = true)
+            ControllerIntent.ConfirmAutoCalibrationClicked -> handleConfirmAutoCalibration()
+            is ControllerIntent.ConfirmCalibrationClicked -> handleConfirmAutoCalibration()
             ControllerIntent.ResetCalibrationClicked -> handleResetCalibration()
             is ControllerIntent.ScreenTappedForWaypoint -> handleScreenTappedForWaypoint(intent.tapPointPx)
             is ControllerIntent.TargetingModeChanged -> handleTargetingModeChanged(intent.mode)
@@ -341,8 +485,6 @@ class ControllerViewModel(
 
     private fun handleConnectBle() {
         if (!stateMachine.onConnectRequested(bleEnabled = true)) return
-        // Always default to MANUAL mode whenever "Connect BLE" is tapped (FR-002, SC-001)
-        // Note: Active cat repellent sound playback is NOT stopped by connecting BLE (007 FR-003, FR-006)
         _waypoints.value = NavigationWaypoints()
         _telemetry.update {
             it.copy(
@@ -355,12 +497,17 @@ class ControllerViewModel(
         viewModelScope.launch {
             val connected = bleDriver.startScanAndConnect(timeoutMs = 10_000L)
             if (connected) {
-                stateMachine.onGattReady(isCalibratedAndWaypointsValid = isHomographyCalibrated)
+                val calibrated = _isFloorCalibrated.value
+                stateMachine.onGattReady(isCalibratedAndWaypointsValid = calibrated)
                 _telemetry.update { current ->
                     current.copy(
                         systemState = stateMachine.state.value,
                         targetingMode = PointBTargetingMode.MANUAL,
-                        alertMessage = "Connected in Manual Mode! Tap anywhere inside the calibrated floor quad to send the robot to Point B, or switch to Auto (Cat) Mode."
+                        alertMessage = if (calibrated) {
+                            "Connected in Manual Mode! Tap inside the safe drive boundary to send the robot to Point B, or switch to Auto (Cat) Mode."
+                        } else {
+                            "Connected! Floor not calibrated — tap 'Recalibrate Floor' and run Auto-Calibrate first."
+                        }
                     )
                 }
             } else {
@@ -416,14 +563,15 @@ class ControllerViewModel(
     }
 
     /**
-     * Toggles interactive 4-corner floor calibration mode on/off (FR-HOM-02 / FR-014 / FR-001 / FR-008).
-     * If triggered while NAVIGATING or TRACKING_LOST, halts motors and clears active Point B navigation first.
-     * If triggered while already recalibrating ("Cancel"), reverts unsaved handle edits and exits full-screen mode.
+     * Toggles full-screen ArUco floor calibration mode on/off.
+     * Entering recalibration immediately halts motors and zeroes PWM `[0, 0]`;
+     * cancelling reverts unsaved edits and restores prior calibration state.
      */
     private fun handleToggleRecalibrate() {
         val enteringRecalibrate = !_telemetry.value.isRecalibrating
         if (enteringRecalibrate) {
             stopRepellentSound()
+            calibrationSampleCollector.cancel()
             val currentState = stateMachine.state.value
             if (currentState == SystemState.NAVIGATING || currentState == SystemState.TRACKING_LOST) {
                 navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
@@ -440,29 +588,75 @@ class ControllerViewModel(
                 stateMachine.onRecalibrateRequested()
             }
 
-            preEditCalibration = _calibration.value
+            val currentCal = _calibration.value
+            preEditCalibration = currentCal
+            preEditIsFloorCalibrated = _isFloorCalibrated.value
             _waypoints.value = NavigationWaypoints()
-            _editingCornersPx.value = _calibration.value.imageCornersPx
+            _editingCornersPx.value = currentCal.imageCornersPx
+
+            val savedMarkerCm = calibrationRepository.loadMarkerSizeCm()
+            val existingAutoCandidate = if (_isFloorCalibrated.value && currentCal.isConfirmedAutoCalibrated) {
+                currentCal
+            } else {
+                null
+            }
+            val entryMsg = if (existingAutoCandidate != null) {
+                "Floor calibrated (%.1fm × %.1fm). Drag B0..B3 safe boundary or tap Auto-Calibrate to re-solve.".format(
+                    existingAutoCandidate.floorWidthMeters,
+                    existingAutoCandidate.floorHeightMeters
+                )
+            } else {
+                AutoCalibrationSessionState.DEFAULT_STATUS_MESSAGE
+            }
+
+            _calibrationSession.update { current ->
+                current.copy(
+                    markerSizeInputText = formatMarkerSizeCm(savedMarkerCm),
+                    parsedMarkerSizeCm = savedMarkerCm,
+                    markerSizeError = null,
+                    isCapturingBurst = false,
+                    captureProgressFrames = 0,
+                    samples = emptyList(),
+                    candidateCalibration = existingAutoCandidate,
+                    isMarkerCurrentlyVisible = _detectedMarker.value != null,
+                    statusMessage = entryMsg,
+                    isErrorStatus = false
+                )
+            }
+
             _telemetry.update { current ->
                 current.copy(
                     systemState = stateMachine.state.value,
                     isRecalibrating = true,
                     detectedCat = null,
                     distanceToTargetMeters = null,
-                    alertMessage = "Drag P0..P3 handles to floor corners, then tap Confirm Quad."
+                    alertMessage = entryMsg
                 )
             }
         } else {
+            calibrationSampleCollector.cancel()
             val restoredCal = preEditCalibration ?: _calibration.value
+            val restoredCalibratedFlag = preEditIsFloorCalibrated
             preEditCalibration = null
             _calibration.value = restoredCal
             _editingCornersPx.value = restoredCal.imageCornersPx
+            _isFloorCalibrated.value = restoredCalibratedFlag
             groundPoseSmoother.reset()
 
-            if (stateMachine.state.value == SystemState.IDLE_UNSET && isHomographyCalibrated) {
+            if (stateMachine.state.value == SystemState.IDLE_UNSET && restoredCalibratedFlag) {
                 stateMachine.onCalibrationAndWaypointsConfirmed(
                     isHomographyValid = true,
                     areWaypointsInBounds = true
+                )
+            }
+
+            _calibrationSession.update { current ->
+                current.copy(
+                    isCapturingBurst = false,
+                    captureProgressFrames = 0,
+                    samples = emptyList(),
+                    candidateCalibration = if (restoredCalibratedFlag) restoredCal else null,
+                    isErrorStatus = false
                 )
             }
 
@@ -470,12 +664,83 @@ class ControllerViewModel(
                 current.copy(
                     systemState = stateMachine.state.value,
                     isRecalibrating = false,
-                    alertMessage = "Calibration editing cancelled. Tap inside the floor quad to set Point B."
+                    alertMessage = if (restoredCalibratedFlag) {
+                        "Calibration editing cancelled. Tap inside safe drive boundary to set Point B."
+                    } else {
+                        "Calibration cancelled. Tap 'Recalibrate Floor' and run Auto-Calibrate before driving."
+                    }
                 )
             }
         }
     }
 
+    private fun handleMarkerSizeCmChanged(inputText: String) {
+        val parsed = inputText.trim().toDoubleOrNull()
+        val isValid = parsed != null &&
+            parsed.isFinite() &&
+            parsed in HomographyCalibration.MIN_MARKER_SIZE_CM..HomographyCalibration.MAX_MARKER_SIZE_CM
+        if (isValid) {
+            calibrationRepository.saveMarkerSizeCm(parsed)
+        }
+        _calibrationSession.update { current ->
+            current.copy(
+                markerSizeInputText = inputText,
+                parsedMarkerSizeCm = if (isValid) parsed else null,
+                markerSizeError = if (isValid) {
+                    null
+                } else {
+                    "Enter a marker size between %.0f and %.0f cm".format(
+                        HomographyCalibration.MIN_MARKER_SIZE_CM,
+                        HomographyCalibration.MAX_MARKER_SIZE_CM
+                    )
+                }
+            )
+        }
+    }
+
+    private fun handleStartBurstCapture(isAddSample: Boolean) {
+        val session = _calibrationSession.value
+        val markerSizeCm = session.parsedMarkerSizeCm
+        if (markerSizeCm == null) {
+            val msg = session.markerSizeError ?: "Enter a valid marker size (2.0–100.0 cm) first."
+            _calibrationSession.update { it.copy(statusMessage = msg, isErrorStatus = true) }
+            return
+        }
+        if (session.isCapturingBurst) return
+
+        val existingSamples = if (isAddSample) session.samples else emptyList()
+        if (existingSamples.size >= AutoCalibrationSessionState.MAX_SAMPLES) {
+            _calibrationSession.update {
+                it.copy(
+                    statusMessage = "Maximum ${AutoCalibrationSessionState.MAX_SAMPLES} samples reached. Tap Confirm or Reset.",
+                    isErrorStatus = false
+                )
+            }
+            return
+        }
+
+        val (frameW, frameH) = _analyzedFrameSize.value
+        calibrationSampleCollector.startBurst(
+            markerSizeCm = markerSizeCm,
+            nowMs = clockMs(),
+            frameWidthPx = frameW,
+            frameHeightPx = frameH,
+            existingSamples = existingSamples
+        )
+        _calibrationSession.update { current ->
+            current.copy(
+                isCapturingBurst = true,
+                captureProgressFrames = 0,
+                samples = existingSamples,
+                statusMessage = "Hold marker steady — capturing ${current.captureTargetFrames} frames...",
+                isErrorStatus = false
+            )
+        }
+    }
+
+    /**
+     * Updates the decoupled safe drive boundary handle [index] without mutating [matrixH] or [inverseMatrixH].
+     */
     private fun handleUpdateCalibrationHandle(index: Int, newPointPx: Point2D) {
         if (index !in 0..3) return
         val (frameW, frameH) = _analyzedFrameSize.value
@@ -489,41 +754,59 @@ class ControllerViewModel(
         _editingCornersPx.value = updatedCorners
 
         if (HomographyMath.isStrictlyConvexQuad(updatedCorners)) {
-            try {
-                val liveCal = homographySolver.computeHomography(
-                    imageCornersPx = updatedCorners,
-                    floorWidthMeters = _calibration.value.floorWidthMeters,
-                    floorHeightMeters = _calibration.value.floorHeightMeters
-                )
-                _calibration.value = liveCal
-                groundPoseSmoother.reset()
-            } catch (_: IllegalArgumentException) {
+            val activeCandidate = _calibrationSession.value.candidateCalibration
+            if (activeCandidate != null) {
+                try {
+                    val boundaryUpdated = activeCandidate.withUpdatedSafeBoundary(updatedCorners)
+                    _calibration.value = boundaryUpdated
+                    _calibrationSession.update { it.copy(candidateCalibration = boundaryUpdated) }
+                    groundPoseSmoother.reset()
+                } catch (_: IllegalArgumentException) {
+                }
+            } else {
+                try {
+                    val previewDefault = homographySolver.computeHomography(
+                        imageCornersPx = updatedCorners,
+                        floorWidthMeters = _calibration.value.floorWidthMeters,
+                        floorHeightMeters = _calibration.value.floorHeightMeters
+                    ).copy(
+                        calibrationMode = _calibration.value.calibrationMode,
+                        markerSizeCm = _calibrationSession.value.parsedMarkerSizeCm
+                            ?: HomographyCalibration.DEFAULT_MARKER_SIZE_CM
+                    )
+                    _calibration.value = previewDefault
+                } catch (_: IllegalArgumentException) {
+                }
             }
         }
     }
 
-    private fun handleConfirmCalibration(floorWidthMeters: Double, floorHeightMeters: Double) {
+    private fun handleConfirmAutoCalibration() {
+        val candidate = _calibrationSession.value.candidateCalibration
+        if (candidate == null) {
+            val msg = "Run Auto-Calibrate with an ArUco marker before confirming."
+            _calibrationSession.update { it.copy(statusMessage = msg, isErrorStatus = true) }
+            _telemetry.update { it.copy(isRecalibrating = true, alertMessage = msg) }
+            return
+        }
+
         val corners = _editingCornersPx.value
         if (!HomographyMath.isStrictlyConvexQuad(corners)) {
-            _telemetry.update { current ->
-                current.copy(
-                    isRecalibrating = true,
-                    alertMessage = "Invalid calibration quad: corners P0..P3 must form a convex quadrilateral."
-                )
-            }
+            val msg = "Invalid safe drive boundary: corners B0..B3 must form a convex quadrilateral."
+            _calibrationSession.update { it.copy(statusMessage = msg, isErrorStatus = true) }
+            _telemetry.update { it.copy(isRecalibrating = true, alertMessage = msg) }
             return
         }
 
         try {
-            val savedCal = calibrationRepository.saveCalibration(
-                imageCornersPx = corners,
-                floorWidthMeters = floorWidthMeters,
-                floorHeightMeters = floorHeightMeters
+            val finalCal = calibrationRepository.saveAutoCalibration(
+                candidate.withUpdatedSafeBoundary(corners)
             )
-            _calibration.value = savedCal
-            _editingCornersPx.value = savedCal.imageCornersPx
+            _calibration.value = finalCal
+            _editingCornersPx.value = finalCal.imageCornersPx
+            _isFloorCalibrated.value = true
             preEditCalibration = null
-            isHomographyCalibrated = true
+            preEditIsFloorCalibrated = true
             groundPoseSmoother.reset()
 
             if (stateMachine.state.value == SystemState.IDLE_UNSET ||
@@ -535,27 +818,35 @@ class ControllerViewModel(
                 )
             }
 
+            val doneMsg = "Floor calibrated (%.1fm × %.1fm, %s). Tap inside the safe drive boundary to set Point B.".format(
+                finalCal.floorWidthMeters,
+                finalCal.floorHeightMeters,
+                finalCal.quality.name
+            )
+            _calibrationSession.update { current ->
+                current.copy(
+                    isCapturingBurst = false,
+                    candidateCalibration = finalCal,
+                    statusMessage = doneMsg,
+                    isErrorStatus = false
+                )
+            }
             _telemetry.update { current ->
                 current.copy(
                     systemState = stateMachine.state.value,
                     isRecalibrating = false,
-                    alertMessage = "Floor calibrated (%.1fm x %.1fm). Tap inside the floor quad to drive to Point B.".format(
-                        savedCal.floorWidthMeters,
-                        savedCal.floorHeightMeters
-                    )
+                    alertMessage = doneMsg
                 )
             }
         } catch (e: IllegalArgumentException) {
-            _telemetry.update { current ->
-                current.copy(
-                    isRecalibrating = true,
-                    alertMessage = e.message ?: "Failed to compute floor homography."
-                )
-            }
+            val msg = e.message ?: "Failed to save floor calibration."
+            _calibrationSession.update { it.copy(statusMessage = msg, isErrorStatus = true) }
+            _telemetry.update { it.copy(isRecalibrating = true, alertMessage = msg) }
         }
     }
 
     private fun handleResetCalibration() {
+        calibrationSampleCollector.cancel()
         val (frameW, frameH) = _analyzedFrameSize.value
         val resetCal = calibrationRepository.resetCalibration(
             frameWidthPx = frameW,
@@ -563,25 +854,37 @@ class ControllerViewModel(
         )
         _calibration.value = resetCal
         _editingCornersPx.value = resetCal.imageCornersPx
+        _isFloorCalibrated.value = false
         preEditCalibration = resetCal
+        preEditIsFloorCalibrated = false
         groundPoseSmoother.reset()
 
         if (stateMachine.state.value == SystemState.READY_CALIBRATED) {
             stateMachine.onRecalibrateRequested()
         }
 
+        val resetMsg = "Calibration reset. Place ArUco marker on floor and tap Auto-Calibrate."
+        _calibrationSession.update { current ->
+            current.copy(
+                isCapturingBurst = false,
+                captureProgressFrames = 0,
+                samples = emptyList(),
+                candidateCalibration = null,
+                statusMessage = resetMsg,
+                isErrorStatus = false
+            )
+        }
         _telemetry.update { current ->
             current.copy(
                 systemState = stateMachine.state.value,
-                alertMessage = "Calibration reset to default inset corners."
+                alertMessage = resetMsg
             )
         }
     }
 
     /**
      * Switches between Manual Tap Mode (PointBTargetingMode.MANUAL) and Auto Cat-Detection Mode
-     * (PointBTargetingMode.AUTO_CAT_DETECTION) per FR-001, FR-003, FR-010, and 007 FR-006.
-     * Note: Repellent sound playback and cat detection remain active across both modes (`007 FR-006`).
+     * (PointBTargetingMode.AUTO_CAT_DETECTION).
      */
     private fun handleTargetingModeChanged(newMode: PointBTargetingMode) {
         val previousMode = _telemetry.value.targetingMode
@@ -589,9 +892,6 @@ class ControllerViewModel(
 
         when (newMode) {
             PointBTargetingMode.MANUAL -> {
-                // Switching from AUTO_CAT_DETECTION -> MANUAL immediately stops auto-retargeting,
-                // halts any active auto-navigation, clears auto-assigned Point B, and restores
-                // manual tap play, while keeping any active cat repellent sound playing (007 FR-006)
                 val currentState = stateMachine.state.value
                 val stopCmd = MotorCommand.stop(clockMs())
                 if (currentState == SystemState.NAVIGATING ||
@@ -599,7 +899,7 @@ class ControllerViewModel(
                     currentState == SystemState.ARRIVED
                 ) {
                     navigationCoordinator.stopNavigationLoop(sendZeroCommand = true)
-                    stateMachine.onResetNavigation(isCalibratedAndWaypointsValid = isHomographyCalibrated)
+                    stateMachine.onResetNavigation(isCalibratedAndWaypointsValid = _isFloorCalibrated.value)
                 }
                 _waypoints.value = NavigationWaypoints()
                 _telemetry.update { current ->
@@ -610,7 +910,7 @@ class ControllerViewModel(
                         headingErrorDeg = 0.0,
                         crossTrackErrorMeters = 0.0,
                         lastMotorCommand = stopCmd,
-                        alertMessage = "Switched to Manual Mode — tap anywhere inside the floor quad to set Point B."
+                        alertMessage = "Switched to Manual Mode — tap inside the safe drive boundary to set Point B."
                     )
                 }
             }
@@ -619,7 +919,7 @@ class ControllerViewModel(
                 _telemetry.update { current ->
                     current.copy(
                         targetingMode = PointBTargetingMode.AUTO_CAT_DETECTION,
-                        alertMessage = "Auto (Cat) Mode enabled — scanning for cat inside calibrated floor area..."
+                        alertMessage = "Auto (Cat) Mode enabled — scanning for cat inside safe drive boundary..."
                     )
                 }
             }
@@ -627,16 +927,7 @@ class ControllerViewModel(
     }
 
     /**
-     * Evaluates asynchronous ~5 Hz cat detection outputs in BOTH [PointBTargetingMode.MANUAL] and
-     * [PointBTargetingMode.AUTO_CAT_DETECTION] modes (007 FR-001..FR-006):
-     * - Projects `detectedCat.groundContactPx` through active floor homography H into metric floor coordinates.
-     * - Sets volume to 100% and plays/sustains a randomly selected repellent `.mp3` track (with 15s holdover)
-     *   in BOTH Manual Mode and Auto Mode whenever a cat is detected (and not in Emergency Stop / Recalibrate).
-     * - In [PointBTargetingMode.MANUAL]: updates `detectedCat` telemetry for the overlay/HUD, but NEVER sets
-     *   Point B or moves the robot (movement in Manual Mode is strictly via user tap inside the calibrated quad).
-     * - In [PointBTargetingMode.AUTO_CAT_DETECTION]: validates preconditions (cat in floor bounds, BLE connected,
-     *   robot visible and in floor bounds), applies the 0.15 m (15 cm) retargeting deadband, and automatically
-     *   sets Point B to the cat's floor position to drive the robot toward the cat.
+     * Evaluates asynchronous ~5 Hz cat detection outputs in BOTH Manual and Auto modes.
      */
     fun onCatDetectionProcessed(detectedCat: DetectedCat?) {
         if (_telemetry.value.isRecalibrating) {
@@ -644,15 +935,13 @@ class ControllerViewModel(
         }
 
         if (detectedCat == null) {
-            // If cat leaves camera view, keep repellent sound playing for 15 seconds after last detection (005 FR-007)
-            // and preserve last valid Point B until ARRIVED (004 Edge Case 4)
             _telemetry.update { current ->
                 val scanningMsg = if (current.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION &&
                     stateMachine.state.value != SystemState.NAVIGATING &&
                     stateMachine.state.value != SystemState.TRACKING_LOST &&
                     current.detectedCat != null
                 ) {
-                    "Auto (Cat) Mode enabled — scanning for cat inside calibrated floor area..."
+                    "Auto (Cat) Mode enabled — scanning for cat inside safe drive boundary..."
                 } else {
                     current.alertMessage
                 }
@@ -666,12 +955,9 @@ class ControllerViewModel(
 
         val currentState = stateMachine.state.value
         val activeCal = _calibration.value
-        val floorW = activeCal.floorWidthMeters
-        val floorH = activeCal.floorHeightMeters
         val catFloorPos = homographySolver.imageToFloor(detectedCat.groundContactPx, activeCal.matrixH)
         val catWithFloorPos = detectedCat.copy(floorPositionMeters = catFloorPos)
 
-        // Precondition 1a: Emergency Stop Lock Check (FR-008)
         if (currentState == SystemState.EMERGENCY_STOP) {
             _telemetry.update { current ->
                 current.copy(
@@ -685,18 +971,14 @@ class ControllerViewModel(
             return
         }
 
-        // Enforce 100% volume and start/refresh loud random repellent sound playback immediately upon cat detection
-        // in BOTH Manual Mode and Auto Mode (007 FR-001, FR-002, FR-003, FR-005)!
         onCatSightingForRepellentAudio()
 
-        // In MANUAL mode: play the 100% volume alert sound and display cat telemetry,
-        // but NEVER auto-set Point B or move the robot (007 FR-004, SC-002).
         if (_telemetry.value.targetingMode == PointBTargetingMode.MANUAL) {
             _telemetry.update { current ->
                 val manualAlert = if (currentState != SystemState.NAVIGATING &&
                     currentState != SystemState.TRACKING_LOST
                 ) {
-                    "Cat detected at (%.2fm, %.2fm) — playing alert at 100%% volume! (Manual Mode: tap inside floor quad to move robot)".format(
+                    "Cat detected at (%.2fm, %.2fm) — playing alert at 100%% volume! (Manual Mode: tap safe zone to move robot)".format(
                         catFloorPos.x,
                         catFloorPos.y
                     )
@@ -711,23 +993,31 @@ class ControllerViewModel(
             return
         }
 
-        val isCatInsideFloorBounds = catFloorPos.x in 0.0..floorW && catFloorPos.y in 0.0..floorH
-        if (!isCatInsideFloorBounds) {
+        if (!_isFloorCalibrated.value) {
             _telemetry.update { current ->
                 current.copy(
                     detectedCat = catWithFloorPos,
-                    alertMessage = "Cat detected at (%.2fm, %.2fm), but it is outside the calibrated floor area [0..%.1fm, 0..%.1fm].".format(
+                    alertMessage = "Floor not calibrated — tap 'Recalibrate Floor' and run Auto-Calibrate first."
+                )
+            }
+            return
+        }
+
+        val isCatInsideSafeBoundary = activeCal.isImagePointInSafeBoundary(detectedCat.groundContactPx) &&
+            activeCal.isFloorPointInSafeBoundary(catFloorPos)
+        if (!isCatInsideSafeBoundary) {
+            _telemetry.update { current ->
+                current.copy(
+                    detectedCat = catWithFloorPos,
+                    alertMessage = "Cat detected at (%.2fm, %.2fm), but it is outside the safe drive boundary.".format(
                         catFloorPos.x,
-                        catFloorPos.y,
-                        floorW,
-                        floorH
+                        catFloorPos.y
                     )
                 )
             }
             return
         }
 
-        // Precondition 1b: BLE Connection Check (FR-008)
         if (currentState == SystemState.DISCONNECTED ||
             currentState == SystemState.CONNECTING ||
             !bleDriver.connectionState.value.isConnected
@@ -744,31 +1034,28 @@ class ControllerViewModel(
             return
         }
 
-        // Precondition 2: Robot Marker Visibility Check (FR-008)
         val currentMarker = _detectedMarker.value
         val currentPose = _telemetry.value.robotPose
         if (currentMarker == null || currentPose == null || currentState == SystemState.TRACKING_LOST) {
             _telemetry.update { current ->
                 current.copy(
                     detectedCat = catWithFloorPos,
-                    alertMessage = "Cat detected inside floor area, but robot is not found in the camera view."
+                    alertMessage = "Cat detected inside safe zone, but robot is not found in the camera view."
                 )
             }
             return
         }
 
-        // Precondition 3: Robot Standing Inside Calibrated Floor Area Check (FR-008)
         if (!currentPose.isWithinBounds) {
             _telemetry.update { current ->
                 current.copy(
                     detectedCat = catWithFloorPos,
-                    alertMessage = "Cat detected, but robot is outside the expected calibrated floor area."
+                    alertMessage = "Cat detected, but robot is outside the safe drive boundary."
                 )
             }
             return
         }
 
-        // Precondition 4: 0.15 m (15 cm) Retargeting Deadband (FR-007)
         val existingPointB = _waypoints.value.pointBMeters
         if (existingPointB != null &&
             currentState == SystemState.NAVIGATING &&
@@ -780,7 +1067,6 @@ class ControllerViewModel(
             return
         }
 
-        // Auto-set Point B to cat's floor position, imply Point A from robot's standing position, and start/update navigation (FR-006)
         val impliedPointA = currentPose.positionMeters
         val updatedWaypoints = NavigationWaypoints(
             pointAMeters = impliedPointA,
@@ -790,13 +1076,13 @@ class ControllerViewModel(
 
         if (stateMachine.state.value == SystemState.IDLE_UNSET) {
             stateMachine.onCalibrationAndWaypointsConfirmed(
-                isHomographyValid = isHomographyCalibrated,
+                isHomographyValid = true,
                 areWaypointsInBounds = true
             )
         }
 
         val started = stateMachine.onStartNavigationRequested(
-            isHomographyValid = isHomographyCalibrated,
+            isHomographyValid = true,
             areWaypointsInBounds = true,
             isPoseVisible = true
         )
@@ -832,15 +1118,13 @@ class ControllerViewModel(
 
     /**
      * Evaluates a direct tap on the camera preview screen to set Point B (destination)
-     * and immediately start or retarget autonomous navigation from the robot's current
-     * standing position (implied Point A) per FR-003..FR-009.
+     * and immediately start or retarget autonomous navigation.
      */
     private fun handleScreenTappedForWaypoint(tapPointPx: Point2D) {
         if (_telemetry.value.isRecalibrating) {
             return
         }
 
-        // In AUTO_CAT_DETECTION mode, manual screen taps do not overwrite Point B and prompt operator to switch modes (US3)
         if (_telemetry.value.targetingMode == PointBTargetingMode.AUTO_CAT_DETECTION) {
             _telemetry.update { current ->
                 current.copy(
@@ -852,7 +1136,6 @@ class ControllerViewModel(
 
         val currentState = stateMachine.state.value
 
-        // Stage 1a: Emergency Stop Lock Check
         if (currentState == SystemState.EMERGENCY_STOP) {
             _telemetry.update { current ->
                 current.copy(
@@ -862,7 +1145,6 @@ class ControllerViewModel(
             return
         }
 
-        // Stage 1b: BLE Connection Check (FR-004)
         if (currentState == SystemState.DISCONNECTED ||
             currentState == SystemState.CONNECTING ||
             !bleDriver.connectionState.value.isConnected
@@ -875,7 +1157,15 @@ class ControllerViewModel(
             return
         }
 
-        // Stage 2: Robot Marker Visibility Check (FR-005)
+        if (!_isFloorCalibrated.value) {
+            _telemetry.update { current ->
+                current.copy(
+                    alertMessage = "Floor not calibrated — tap 'Recalibrate Floor' and run Auto-Calibrate first."
+                )
+            }
+            return
+        }
+
         val currentMarker = _detectedMarker.value
         val currentPose = _telemetry.value.robotPose
         if (currentMarker == null || currentPose == null || currentState == SystemState.TRACKING_LOST) {
@@ -887,40 +1177,32 @@ class ControllerViewModel(
             return
         }
 
-        // Stage 3: Robot Standing Inside Expected Calibrated Area Check (FR-006)
         if (!currentPose.isWithinBounds) {
             _telemetry.update { current ->
                 current.copy(
-                    alertMessage = "Cannot set Point B: robot is outside the expected calibrated floor area."
+                    alertMessage = "Cannot set Point B: robot is outside the safe drive boundary."
                 )
             }
             return
         }
 
-        // Stage 4: Tapped Destination Inside Expected Calibrated Area Check (FR-007)
         val activeCal = _calibration.value
-        val floorW = activeCal.floorWidthMeters
-        val floorH = activeCal.floorHeightMeters
         val projectedMeters = homographySolver.imageToFloor(tapPointPx, activeCal.matrixH)
+        val isTapInsideSafeBoundary = activeCal.isImagePointInSafeBoundary(tapPointPx) &&
+            activeCal.isFloorPointInSafeBoundary(projectedMeters)
 
-        val isTapInsideFloorBounds = projectedMeters.x in 0.0..floorW &&
-            projectedMeters.y in 0.0..floorH
-
-        if (!isTapInsideFloorBounds) {
+        if (!isTapInsideSafeBoundary) {
             _telemetry.update { current ->
                 current.copy(
-                    alertMessage = "Cannot set Point B: tapped location (%.2fm, %.2fm) is outside the expected calibrated floor area [0..%.1fm, 0..%.1fm].".format(
+                    alertMessage = "Cannot set Point B: tapped location (%.2fm, %.2fm) is outside the safe drive boundary.".format(
                         projectedMeters.x,
-                        projectedMeters.y,
-                        floorW,
-                        floorH
+                        projectedMeters.y
                     )
                 )
             }
             return
         }
 
-        // Stage 5: Valid Tap -> Imply Point A from robot's standing position, set Point B, and drive immediately (FR-008)
         val impliedPointA = currentPose.positionMeters
         val updatedWaypoints = NavigationWaypoints(
             pointAMeters = impliedPointA,
@@ -930,13 +1212,13 @@ class ControllerViewModel(
 
         if (stateMachine.state.value == SystemState.IDLE_UNSET) {
             stateMachine.onCalibrationAndWaypointsConfirmed(
-                isHomographyValid = isHomographyCalibrated,
+                isHomographyValid = true,
                 areWaypointsInBounds = true
             )
         }
 
         val started = stateMachine.onStartNavigationRequested(
-            isHomographyValid = isHomographyCalibrated,
+            isHomographyValid = true,
             areWaypointsInBounds = true,
             isPoseVisible = true
         )
@@ -970,7 +1252,6 @@ class ControllerViewModel(
 
     private fun onCatSightingForRepellentAudio() {
         lastCatDetectedTimestampMs = clockMs()
-        // Always ensure volume is set to 100% upon cat detection (007 FR-001, SC-001)
         repellentSoundPlayer.setVolumeToMax()
         if (!_telemetry.value.isRepellentSoundPlaying) {
             startNextRandomRepellentTrack()
@@ -1026,6 +1307,7 @@ class ControllerViewModel(
 
     private fun handleEmergencyStop() {
         stopRepellentSound()
+        calibrationSampleCollector.cancel()
         navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
         _waypoints.value = NavigationWaypoints()
         stateMachine.onEmergencyStopPressed()
@@ -1044,27 +1326,50 @@ class ControllerViewModel(
 
     private fun handleAcknowledgeEmergencyStop() {
         val isConnected = bleDriver.connectionState.value.isConnected
+        val calibrated = _isFloorCalibrated.value
         stateMachine.onManualResetConfirmed(
             isConnected = isConnected,
-            isCalibratedAndWaypointsValid = isHomographyCalibrated
+            isCalibratedAndWaypointsValid = calibrated
         )
         _telemetry.update { current ->
             current.copy(
                 lastMotorCommand = MotorCommand.stop(),
                 trackingLostRemainingMs = 0L,
                 isOutOfBoundsFault = false,
-                alertMessage = if (isConnected) {
-                    "Emergency Stop reset. Tap inside the calibrated floor quad to set Point B."
-                } else {
-                    null
+                alertMessage = when {
+                    isConnected && calibrated ->
+                        "Emergency Stop reset. Tap inside the safe drive boundary to set Point B."
+                    isConnected && !calibrated ->
+                        "Emergency Stop reset. Tap 'Recalibrate Floor' and run Auto-Calibrate before driving."
+                    else -> null
                 }
             )
         }
     }
 
+    private fun buildSolvedStatusSummary(
+        sampleCount: Int,
+        cal: HomographyCalibration,
+        warning: String?
+    ): String {
+        val base = "Sample %d/%d • Quality: %s • Zone ~%.1fm × %.1fm".format(
+            sampleCount,
+            AutoCalibrationSessionState.MAX_SAMPLES,
+            cal.quality.name,
+            cal.floorWidthMeters,
+            cal.floorHeightMeters
+        )
+        return if (warning != null) "$base — $warning" else "$base. Drag B0..B3 handles or tap Confirm."
+    }
+
+    private fun formatMarkerSizeCm(sizeCm: Double): String {
+        return "%.1f".format(sizeCm)
+    }
+
     override fun onCleared() {
         stopRepellentSound()
         repellentSoundPlayer.release()
+        calibrationSampleCollector.cancel()
         navigationCoordinator.stopNavigationLoop(sendZeroCommand = false)
         thermalAdaptationManager.releaseWakeLock()
         super.onCleared()

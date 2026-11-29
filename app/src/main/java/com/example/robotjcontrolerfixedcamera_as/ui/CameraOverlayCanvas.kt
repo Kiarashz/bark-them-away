@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
@@ -30,26 +31,25 @@ import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMod
 import com.example.robotjcontrolerfixedcamera_as.domain.model.RobotPose
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Graphical overlay rendered directly over the live CameraX PreviewView (FR-UI-02, FR-UI-03, FR-UI-04,
- * and feature 002-single-destination-waypoint FR-003 / FR-007 / FR-009).
+ * Graphical overlay rendered directly over the live CameraX PreviewView.
  *
  * Displays:
- * 1. The 4-point floor homography calibration quadrilateral and draggable corner handles (P0..P3).
- * 2. Red Point B target marker with perspective-projected tolerance radius ring, implied baseline
+ * 1. Perspective-aligned 0.5 m metric verification grid + captured sample markers (#1..#3) during
+ *    ArUco automatic floor calibration.
+ * 2. Decoupled 4-point convex safe drive boundary (B0..B3) with draggable handles when recalibrating.
+ * 3. Red Point B target marker with perspective-projected tolerance radius ring, implied baseline
  *    segment A -> B, and live Robot -> Point B path vector line.
- * 3. The detected ArUco marker bounding box, corner indices, tag ID + metric floor coordinates label,
- *    centroid indicator, and forward heading vector arrow.
- *
- * Touch Gesture Routing:
- * - When [isRecalibrating] is true, exclusively attaches 4-corner drag gestures ([detectDragGestures]).
- * - When [isRecalibrating] is false, continuously listens for single taps ([detectTapGestures]) so any
- *   tap on the camera preview directly sets Point B and commands navigation.
+ * 4. Detected Cat bounding box & floor coordinates (Manual and Auto modes).
+ * 5. Detected ArUco marker bounding box, corner indices, tag ID + metric floor coordinates, and heading arrow.
  */
 @Composable
 fun CameraOverlayCanvas(
@@ -59,9 +59,13 @@ fun CameraOverlayCanvas(
     modifier: Modifier = Modifier,
     robotPose: RobotPose? = null,
     calibrationCornersPx: List<Point2D> = emptyList(),
+    matrixH: DoubleArray? = null,
     inverseMatrixH: DoubleArray? = null,
     waypoints: NavigationWaypoints = NavigationWaypoints(),
     isRecalibrating: Boolean = false,
+    showMetricGrid: Boolean = false,
+    isAutoCalibrated: Boolean = false,
+    capturedSampleCentroidsPx: List<Point2D> = emptyList(),
     floorWidthMeters: Double = 2.0,
     floorHeightMeters: Double = 1.5,
     targetingMode: PointBTargetingMode = PointBTargetingMode.MANUAL,
@@ -79,6 +83,12 @@ fun CameraOverlayCanvas(
     } else {
         frameHeightPx
     }).coerceAtLeast(1)
+
+    val resolvedMatrixH = remember(matrixH, inverseMatrixH) {
+        matrixH ?: inverseMatrixH?.let { inv ->
+            runCatching { HomographyMath.invert3x3(inv) }.getOrNull()
+        }
+    }
 
     val currentCorners by rememberUpdatedState(calibrationCornersPx)
     val currentOnUpdateHandle by rememberUpdatedState(onUpdateCalibrationHandle)
@@ -118,6 +128,16 @@ fun CameraOverlayCanvas(
         }
     }
 
+    val sampleLabelPaint = remember {
+        Paint().apply {
+            color = android.graphics.Color.BLACK
+            textSize = 24f
+            textAlign = Paint.Align.CENTER
+            isAntiAlias = true
+            isFakeBoldText = true
+        }
+    }
+
     val gestureModifier = when {
         isRecalibrating && onUpdateCalibrationHandle != null -> {
             Modifier.pointerInput(isRecalibrating) {
@@ -149,7 +169,6 @@ fun CameraOverlayCanvas(
                                     bestIdx = i
                                 }
                             }
-                            // Allow grabbing closest handle within 160px touch radius
                             activeDragIndex = if (bestDist <= 160f) bestIdx else -1
                         } else {
                             activeDragIndex = -1
@@ -214,7 +233,22 @@ fun CameraOverlayCanvas(
             canvasHeightPx = size.height
         )
 
-        // 1. Draw Floor Homography Calibration Quad & Corner Handles (FR-UI-02)
+        // 0. Perspective-aligned 0.5 m metric floor verification grid during auto-calibration
+        val hMat = resolvedMatrixH
+        val invH = inverseMatrixH
+        if (isRecalibrating && showMetricGrid && hMat != null && hMat.size == 9 && invH != null && invH.size == 9) {
+            clipRect {
+                drawMetricFloorGrid(
+                    matrixH = hMat,
+                    inverseMatrixH = invH,
+                    frameWidthPx = srcW,
+                    frameHeightPx = srcH,
+                    mapPoint = ::mapPoint
+                )
+            }
+        }
+
+        // 1. Draw Decoupled Safe Drive Boundary Quad & Corner Handles (B0..B3)
         if (calibrationCornersPx.size == 4) {
             val quadOffsets = calibrationCornersPx.map(::mapPoint)
             val isConvex = HomographyMath.isStrictlyConvexQuad(calibrationCornersPx)
@@ -230,16 +264,16 @@ fun CameraOverlayCanvas(
             if (isRecalibrating) {
                 drawPath(
                     path = quadPath,
-                    color = if (isConvex) Color(0x2200E5FF) else Color(0x33FF5252),
+                    color = if (isConvex) Color(0x1800E5FF) else Color(0x33FF5252),
                     style = Fill
                 )
-                drawPerspectiveGrid(quadOffsets, Color(0x5500E5FF))
             }
 
             val quadStrokeColor = when {
                 !isConvex -> Color(0xFFFF5252)
                 isRecalibrating -> Color(0xFF00E5FF)
-                else -> Color(0x9900B8D4)
+                isAutoCalibrated -> Color(0x9900B8D4)
+                else -> Color(0x88FFB74D)
             }
 
             drawPath(
@@ -255,12 +289,14 @@ fun CameraOverlayCanvas(
                 )
             )
 
-            val cornerLabels = listOf(
-                "P0 (0,0)",
-                "P1 (%.1fm,0)".format(floorWidthMeters),
-                "P2 (%.1fm,%.1fm)".format(floorWidthMeters, floorHeightMeters),
-                "P3 (0,%.1fm)".format(floorHeightMeters)
-            )
+            val cornerLabels = calibrationCornersPx.mapIndexed { idx, cornerPx ->
+                if ((isAutoCalibrated || showMetricGrid) && hMat != null && hMat.size == 9) {
+                    val mPt = HomographyMath.imageToFloor(cornerPx, hMat)
+                    "B$idx (%.2f,%.2fm)".format(mPt.x, mPt.y)
+                } else {
+                    "B$idx"
+                }
+            }
 
             quadOffsets.forEachIndexed { idx, cornerOffset ->
                 if (isRecalibrating) {
@@ -296,19 +332,42 @@ fun CameraOverlayCanvas(
                     )
                 }
 
-                val labelDx = if (idx == 0 || idx == 3) 14f else -155f
+                val labelDx = if (idx == 0 || idx == 3) 14f else -175f
                 val labelDy = if (idx == 0 || idx == 1) -14f else 32f
                 drawContext.canvas.nativeCanvas.drawText(
                     cornerLabels[idx],
-                    (cornerOffset.x + labelDx).coerceIn(8f, (size.width - 170f).coerceAtLeast(8f)),
+                    (cornerOffset.x + labelDx).coerceIn(8f, (size.width - 190f).coerceAtLeast(8f)),
                     (cornerOffset.y + labelDy).coerceIn(28f, (size.height - 12f).coerceAtLeast(28f)),
                     cornerLabelPaint
                 )
             }
         }
 
-        // 2. Draw Implied Baseline Segment, Live Robot -> Point B Vector, and Red Point B Target Reticle (FR-007)
-        val invH = inverseMatrixH
+        // 1b. Draw captured ArUco calibration sample spot markers (#1, #2, #3)
+        if (isRecalibrating && capturedSampleCentroidsPx.isNotEmpty()) {
+            capturedSampleCentroidsPx.forEachIndexed { idx, centroidPx ->
+                val screenOffset = mapPoint(centroidPx)
+                drawCircle(
+                    color = Color(0xFFFFD54F),
+                    radius = 18f,
+                    center = screenOffset
+                )
+                drawCircle(
+                    color = Color.Black,
+                    radius = 18f,
+                    center = screenOffset,
+                    style = Stroke(width = 3f)
+                )
+                drawContext.canvas.nativeCanvas.drawText(
+                    "${idx + 1}",
+                    screenOffset.x,
+                    screenOffset.y + 8f,
+                    sampleLabelPaint
+                )
+            }
+        }
+
+        // 2. Draw Implied Baseline Segment, Live Robot -> Point B Vector, and Red Point B Target Reticle
         if (invH != null && invH.size == 9) {
             val pointA = waypoints.pointAMeters
             val pointB = waypoints.pointBMeters
@@ -320,7 +379,6 @@ fun CameraOverlayCanvas(
                 mapPoint(HomographyMath.floorToImage(ptMeters, invH))
             }
 
-            // Draw implied reference segment A -> B
             if (pointAOffset != null && pointBOffset != null) {
                 drawLine(
                     color = Color(0x77FFFFFF),
@@ -331,7 +389,6 @@ fun CameraOverlayCanvas(
                 )
             }
 
-            // Draw dynamic path vector line connecting Robot -> Point B
             val robotCentroidPx = robotPose?.rawCentroidPx ?: marker?.centroidPx
             if (robotCentroidPx != null && pointBOffset != null) {
                 val robotScreenOffset = mapPoint(robotCentroidPx)
@@ -345,7 +402,6 @@ fun CameraOverlayCanvas(
                 )
             }
 
-            // Draw Red Point B Marker with perspective-projected arrival tolerance circle (R_target = 0.10m)
             if (pointB != null && pointBOffset != null) {
                 val tolRadiusMeters = waypoints.toleranceRadiusMeters
                 val toleranceRingPath = Path()
@@ -396,7 +452,7 @@ fun CameraOverlayCanvas(
             }
         }
 
-        // 2b. Draw Detected Cat Bounding Box, Ground Contact Anchor & "CAT" Label in both Manual and Auto Modes (FR-009, 007 FR-008)
+        // 2b. Draw Detected Cat Bounding Box, Ground Contact Anchor & "CAT" Label
         if (!isRecalibrating && detectedCat != null) {
             val box = detectedCat.boundingBoxPx
             val topLeftScreen = mapPoint(Point2D(box.left, box.top))
@@ -422,7 +478,6 @@ fun CameraOverlayCanvas(
                 style = Stroke(width = 5f)
             )
 
-            // Ground-contact anchor point projected into floor coordinates
             drawCircle(
                 color = Color(0xFFFF6D00),
                 radius = 10f,
@@ -452,7 +507,7 @@ fun CameraOverlayCanvas(
             )
         }
 
-        // 3. Draw Detected ArUco Marker Bounding Box, Centroid & Heading Vector (FR-UI-03)
+        // 3. Draw Detected ArUco Marker Bounding Box, Centroid & Heading Vector
         if (marker != null) {
             val mappedCorners = marker.cornersPx.map(::mapPoint)
             if (mappedCorners.size == 4) {
@@ -501,7 +556,7 @@ fun CameraOverlayCanvas(
                 color = Color(0xFFFF5252)
             )
 
-            val labelText = if (robotPose != null) {
+            val labelText = if (robotPose != null && isAutoCalibrated) {
                 val floorDeg = Math.toDegrees(robotPose.headingRadFloor)
                 "ID:${marker.id} (%.2fm, %.2fm) %.0f°".format(
                     robotPose.positionMeters.x,
@@ -526,35 +581,92 @@ fun CameraOverlayCanvas(
     }
 }
 
-private fun DrawScope.drawPerspectiveGrid(
-    quad: List<Offset>,
-    color: Color
+private fun DrawScope.drawMetricFloorGrid(
+    matrixH: DoubleArray,
+    inverseMatrixH: DoubleArray,
+    frameWidthPx: Int,
+    frameHeightPx: Int,
+    mapPoint: (Point2D) -> Offset
 ) {
-    if (quad.size != 4) return
-    val p0 = quad[0]
-    val p1 = quad[1]
-    val p2 = quad[2]
-    val p3 = quad[3]
+    val validFloorSamples = ArrayList<Point2D>()
+    val gridSteps = 8
+    for (iy in 0..gridSteps) {
+        val v = (frameHeightPx.toDouble() * iy) / gridSteps
+        for (ix in 0..gridSteps) {
+            val u = (frameWidthPx.toDouble() * ix) / gridSteps
+            val w = matrixH[6] * u + matrixH[7] * v + matrixH[8]
+            if (w > 1e-4) {
+                val pt = HomographyMath.imageToFloor(Point2D(u, v), matrixH)
+                if (pt.x.isFinite() && pt.y.isFinite()) {
+                    validFloorSamples.add(pt)
+                }
+            }
+        }
+    }
+    if (validFloorSamples.isEmpty()) return
 
-    fun lerp(a: Offset, b: Offset, t: Float): Offset = Offset(
-        x = a.x + (b.x - a.x) * t,
-        y = a.y + (b.y - a.y) * t
-    )
+    val sortedX = validFloorSamples.map { it.x }.sorted()
+    val sortedY = validFloorSamples.map { it.y }.sorted()
+    val medianX = sortedX[sortedX.size / 2]
+    val medianY = sortedY[sortedY.size / 2]
 
-    for (step in 1..2) {
-        val t = step / 3f
-        drawLine(
-            color = color,
-            start = lerp(p0, p1, t),
-            end = lerp(p3, p2, t),
-            strokeWidth = 2f
-        )
-        drawLine(
-            color = color,
-            start = lerp(p0, p3, t),
-            end = lerp(p1, p2, t),
-            strokeWidth = 2f
-        )
+    val clampedSamples = validFloorSamples.filter {
+        abs(it.x - medianX) <= 6.0 && abs(it.y - medianY) <= 6.0
+    }
+    if (clampedSamples.isEmpty()) return
+
+    val stepMeters = 0.5
+    val minX = floor(clampedSamples.minOf { it.x } / stepMeters) * stepMeters
+    val maxX = ceil(clampedSamples.maxOf { it.x } / stepMeters) * stepMeters
+    val minY = floor(clampedSamples.minOf { it.y } / stepMeters) * stepMeters
+    val maxY = ceil(clampedSamples.maxOf { it.y } / stepMeters) * stepMeters
+
+    fun projectSafe(xm: Double, ym: Double): Offset? {
+        val w = inverseMatrixH[6] * xm + inverseMatrixH[7] * ym + inverseMatrixH[8]
+        if (w <= 1e-4) return null
+        val imgPt = HomographyMath.floorToImage(Point2D(xm, ym), inverseMatrixH)
+        if (!imgPt.x.isFinite() || !imgPt.y.isFinite()) return null
+        if (abs(imgPt.x) > frameWidthPx * 4.0 || abs(imgPt.y) > frameHeightPx * 4.0) return null
+        return mapPoint(imgPt)
+    }
+
+    val segments = 14
+    var x = minX
+    var xLineCount = 0
+    while (x <= maxX + 1e-6 && xLineCount < 32) {
+        val isMajor = abs((x / 1.0) - kotlin.math.round(x / 1.0)) < 1e-3
+        val lineColor = if (isMajor) Color(0x8800E676) else Color(0x4400E676)
+        val strokeW = if (isMajor) 2.5f else 1.5f
+        var prevOffset: Offset? = null
+        for (s in 0..segments) {
+            val y = minY + ((maxY - minY) * s) / segments
+            val cur = projectSafe(x, y)
+            if (prevOffset != null && cur != null) {
+                drawLine(color = lineColor, start = prevOffset, end = cur, strokeWidth = strokeW)
+            }
+            prevOffset = cur
+        }
+        x += stepMeters
+        xLineCount++
+    }
+
+    var y = minY
+    var yLineCount = 0
+    while (y <= maxY + 1e-6 && yLineCount < 32) {
+        val isMajor = abs((y / 1.0) - kotlin.math.round(y / 1.0)) < 1e-3
+        val lineColor = if (isMajor) Color(0x8800E676) else Color(0x4400E676)
+        val strokeW = if (isMajor) 2.5f else 1.5f
+        var prevOffset: Offset? = null
+        for (s in 0..segments) {
+            val gx = minX + ((maxX - minX) * s) / segments
+            val cur = projectSafe(gx, y)
+            if (prevOffset != null && cur != null) {
+                drawLine(color = lineColor, start = prevOffset, end = cur, strokeWidth = strokeW)
+            }
+            prevOffset = cur
+        }
+        y += stepMeters
+        yLineCount++
     }
 }
 
@@ -599,8 +711,7 @@ private fun DrawScope.drawHeadingArrow(
 
 /**
  * Pure geometric transformation between upright camera image coordinates (frameWidthPx, frameHeightPx)
- * and Compose canvas screen coordinates (canvasWidthPx, canvasHeightPx) matching PreviewView.ScaleType.FIT_CENTER
- * (FR-005, SC-003).
+ * and Compose canvas screen coordinates (canvasWidthPx, canvasHeightPx) matching PreviewView.ScaleType.FIT_CENTER.
  */
 object CameraViewportMapper {
 

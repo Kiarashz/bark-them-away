@@ -29,7 +29,8 @@ class CameraFrameAnalyzer(
     private val poseSmoother: PoseSmoother = PoseSmoother(),
     private val visionScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val onFrameProcessed: (marker: DetectedMarker?, fps: Double, frameWidthPx: Int, frameHeightPx: Int) -> Unit = { _, _, _, _ -> },
-    private val onCatDetected: (DetectedCat?) -> Unit = {}
+    private val onCatDetected: (DetectedCat?) -> Unit = {},
+    private val onCameraGeometryChanged: (rawWidthPx: Int, rawHeightPx: Int, rotationDegrees: Int) -> Unit = { _, _, _ -> }
 ) : ImageAnalysis.Analyzer {
 
     private val _detectedMarker = MutableStateFlow<DetectedMarker?>(null)
@@ -61,6 +62,7 @@ class CameraFrameAnalyzer(
 
     private var lastAnalyzedTimestampMs: Long = 0L
     private var lastCatAnalyzedTimestampMs: Long = 0L
+    private var lastEmittedGeometry: Triple<Int, Int, Int>? = null
 
     override fun analyze(imageProxy: ImageProxy) {
         val nowMs = SystemClock.elapsedRealtime()
@@ -112,6 +114,11 @@ class CameraFrameAnalyzer(
         visionScope.launch {
             try {
                 val normalizedRot = ((rotationDegrees % 360) + 360) % 360
+                val currentGeom = Triple(rawWidth, rawHeight, normalizedRot)
+                if (lastEmittedGeometry != currentGeom) {
+                    lastEmittedGeometry = currentGeom
+                    onCameraGeometryChanged(rawWidth, rawHeight, normalizedRot)
+                }
                 val uprightWidth = if (normalizedRot == 90 || normalizedRot == 270) rawHeight else rawWidth
                 val uprightHeight = if (normalizedRot == 90 || normalizedRot == 270) rawWidth else rawHeight
 

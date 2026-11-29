@@ -94,5 +94,5 @@ When the operator positions the 4 corner points over specific physical floor lan
 ## Assumptions
 
 - The camera preview maintains its native sensor aspect ratio (centered on the full screen without artificial stretching) so physical floor proportions remain undistorted while utilizing the full screen height/width.
-- Confirming calibration (`"Confirm Quad"`) continues to use the configured physical floor dimensions (`2.0 m × 1.5 m` default) and persists the calibrated quad across app restarts as established in earlier specifications.
+- Confirming calibration (`"Confirm Quad"`) continues to use the configured physical floor dimensions (`2.0 m × 1.5 m` default) and persists the calibrated quad across app restarts as established in earlier specifications. *(Superseded in `specs/011-aruco-floor-autocalibration/`: metric floor calibration is now solved automatically via stationary ArUco `solvePnP` while the 4 draggable handles define a decoupled convex safe drive boundary.)*
 - Because entering floor recalibration immediately halts autonomous navigation and zeroes motor outputs, hiding the manual drive sliders and telemetry rows during calibration does not compromise operational safety.

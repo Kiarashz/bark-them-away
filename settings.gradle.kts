@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RobotJ controler fixed camera - AS"
+rootProject.name = "Watching RobotJ"
 include(":app")
  

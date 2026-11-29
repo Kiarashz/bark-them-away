@@ -2,6 +2,7 @@ package com.example.robotjcontrolerfixedcamera_as.ui
 
 import android.util.Log
 import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -20,11 +21,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,22 +39,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.robotjcontrolerfixedcamera_as.domain.model.AutoCalibrationSessionState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
-import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.homography.HomographyMath
+import com.example.robotjcontrolerfixedcamera_as.vision.Camera2IntrinsicsExtractor
 import com.example.robotjcontrolerfixedcamera_as.vision.CameraFrameAnalyzer
 import com.example.robotjcontrolerfixedcamera_as.vision.MlCatDetector
 import java.util.concurrent.Executors
@@ -57,9 +68,8 @@ import kotlin.math.abs
 
 /**
  * Main screen hosting the live overhead CameraX PreviewView (4:3 sensor aspect ratio with
- * ultra-wide 0.5x zoom above the HUD panel so the entire room and floor under the camera are visible),
- * interactive 4-point floor homography, direct tap-to-drive Point B selection & ArUco pose
- * CameraOverlayCanvas, and TelemetryHudPanel.
+ * ultra-wide 0.5x zoom above the HUD panel), ArUco automatic floor calibration overlay,
+ * decoupled 4-point safe drive boundary, direct tap-to-drive Point B selection, and TelemetryHudPanel.
  */
 @Composable
 fun ControllerScreen(
@@ -72,9 +82,16 @@ fun ControllerScreen(
     val frameSize by viewModel.analyzedFrameSize.collectAsState()
     val calibration by viewModel.calibration.collectAsState()
     val editingCornersPx by viewModel.editingCornersPx.collectAsState()
+    val isFloorCalibrated by viewModel.isFloorCalibrated.collectAsState()
+    val calibrationSession by viewModel.calibrationSession.collectAsState()
     val waypoints by viewModel.waypoints.collectAsState()
     val thermalPolicy by viewModel.thermalPolicy.collectAsState()
+
     var activeZoomRatio by remember { mutableFloatStateOf(DEFAULT_ULTRA_WIDE_ZOOM_RATIO) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var rawSensorWidthPx by remember { mutableIntStateOf(1280) }
+    var rawSensorHeightPx by remember { mutableIntStateOf(960) }
+    var sensorRotationDeg by remember { mutableIntStateOf(90) }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -97,8 +114,32 @@ fun ControllerScreen(
             },
             onCatDetected = { detectedCat ->
                 viewModel.onCatDetectionProcessed(detectedCat)
+            },
+            onCameraGeometryChanged = { rawW, rawH, rotDeg ->
+                rawSensorWidthPx = rawW
+                rawSensorHeightPx = rawH
+                sensorRotationDeg = rotDeg
             }
         )
+    }
+
+    LaunchedEffect(
+        boundCamera,
+        activeZoomRatio,
+        rawSensorWidthPx,
+        rawSensorHeightPx,
+        sensorRotationDeg
+    ) {
+        val cam = boundCamera ?: return@LaunchedEffect
+        val intrinsics = Camera2IntrinsicsExtractor.extractUprightIntrinsics(
+            context = context,
+            cameraInfo = cam.cameraInfo,
+            activeZoomRatio = activeZoomRatio,
+            rawWidthPx = rawSensorWidthPx,
+            rawHeightPx = rawSensorHeightPx,
+            rotationDegrees = sensorRotationDeg
+        )
+        viewModel.onCameraIntrinsicsUpdated(intrinsics)
     }
 
     LaunchedEffect(thermalPolicy) {
@@ -130,8 +171,6 @@ fun ControllerScreen(
             {
                 try {
                     val cameraProvider = cameraProviderFuture.get()
-                    // Use 4:3 sensor aspect ratio (3:4 in portrait) to match native Pixel Camera Photo FOV
-                    // so the top ceiling and bottom floor directly under the camera are not cropped
                     val resolutionSelector = ResolutionSelector.Builder()
                         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(
@@ -168,6 +207,7 @@ fun ControllerScreen(
                         preview,
                         imageAnalysis
                     )
+                    boundCamera = camera
 
                     camera.cameraControl.setLinearZoom(0f)
                     camera.cameraInfo.zoomState.observe(lifecycleOwner) { state ->
@@ -214,8 +254,6 @@ fun ControllerScreen(
                 .background(Color(0xFF0A0A0A))
                 .padding(innerPadding)
         ) {
-            // Dedicated upper viewport for the 3:4 ultra-wide camera feed so TelemetryHudPanel
-            // never covers the bottom of the camera frame where the robot sits under the phone
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -227,6 +265,13 @@ fun ControllerScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
+                    val activeCandidate = calibrationSession.candidateCalibration
+                    val overlayCal = if (telemetry.isRecalibrating && activeCandidate != null) {
+                        activeCandidate
+                    } else {
+                        calibration
+                    }
+
                     CameraOverlayCanvas(
                         detectedMarker = detectedMarker,
                         frameWidthPx = frameSize.first,
@@ -237,11 +282,15 @@ fun ControllerScreen(
                         } else {
                             calibration.imageCornersPx
                         },
-                        inverseMatrixH = calibration.inverseMatrixH,
+                        matrixH = overlayCal.matrixH,
+                        inverseMatrixH = overlayCal.inverseMatrixH,
                         waypoints = waypoints,
                         isRecalibrating = telemetry.isRecalibrating,
-                        floorWidthMeters = calibration.floorWidthMeters,
-                        floorHeightMeters = calibration.floorHeightMeters,
+                        showMetricGrid = telemetry.isRecalibrating && activeCandidate != null,
+                        isAutoCalibrated = isFloorCalibrated || (telemetry.isRecalibrating && activeCandidate != null),
+                        capturedSampleCentroidsPx = calibrationSession.samples.map { it.centroidPx },
+                        floorWidthMeters = overlayCal.floorWidthMeters,
+                        floorHeightMeters = overlayCal.floorHeightMeters,
                         targetingMode = telemetry.targetingMode,
                         detectedCat = telemetry.detectedCat,
                         onUpdateCalibrationHandle = { idx, newPt ->
@@ -274,14 +323,15 @@ fun ControllerScreen(
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     val pose = telemetry.robotPose
-                    val tagStatus = if (pose != null) {
-                        "Tag #${pose.markerId} | (%.2fm, %.2fm) %.0f°".format(
-                            pose.positionMeters.x,
-                            pose.positionMeters.y,
-                            Math.toDegrees(pose.headingRadFloor)
-                        )
-                    } else {
-                        "Searching for ArUco Tag..."
+                    val tagStatus = when {
+                        pose != null && isFloorCalibrated ->
+                            "Tag #${pose.markerId} | (%.2fm, %.2fm) %.0f°".format(
+                                pose.positionMeters.x,
+                                pose.positionMeters.y,
+                                Math.toDegrees(pose.headingRadFloor)
+                            )
+                        pose != null -> "Tag #${pose.markerId} | Floor Uncalibrated"
+                        else -> "Searching for ArUco Tag..."
                     }
                     Text(
                         text = "Zoom %.1fx • %s".format(activeZoomRatio, tagStatus),
@@ -289,24 +339,24 @@ fun ControllerScreen(
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
-
-                // Floating Full-Screen Calibration Controls (FR-001, FR-003, SC-002)
-                if (telemetry.isRecalibrating) {
-                    CalibrationOverlayBar(
-                        alertMessage = telemetry.alertMessage,
-                        editingCornersPx = editingCornersPx,
-                        floorWidthMeters = calibration.floorWidthMeters,
-                        floorHeightMeters = calibration.floorHeightMeters,
-                        onIntent = viewModel::onIntent,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    )
-                }
             }
 
-            if (!telemetry.isRecalibrating) {
+            if (telemetry.isRecalibrating) {
+                CalibrationOverlayBar(
+                    sessionState = calibrationSession,
+                    editingCornersPx = editingCornersPx,
+                    onIntent = viewModel::onIntent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (telemetry.systemState == SystemState.EMERGENCY_STOP) {
+                    EmergencyStopModal(
+                        telemetry = telemetry,
+                        onAcknowledge = {
+                            viewModel.onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
+                        }
+                    )
+                }
+            } else {
                 TelemetryHudPanel(
                     telemetry = telemetry,
                     waypoints = waypoints,
@@ -315,54 +365,167 @@ fun ControllerScreen(
                     onIntent = viewModel::onIntent,
                     modifier = Modifier.fillMaxWidth()
                 )
-            } else if (telemetry.systemState == SystemState.EMERGENCY_STOP) {
-                EmergencyStopModal(
-                    telemetry = telemetry,
-                    onAcknowledge = {
-                        viewModel.onIntent(ControllerIntent.AcknowledgeEmergencyStopClicked)
-                    }
-                )
             }
         }
     }
 }
 
 /**
- * Compact floating bottom control bar rendered over the full-screen camera feed during floor
- * boundary recalibration (FR-003, FR-006, FR-007, SC-002).
+ * Compact bottom control bar docked below the camera preview during stationary ArUco
+ * automatic floor calibration and safe drive boundary adjustment so corner handles remain unobstructed.
  */
 @Composable
 fun CalibrationOverlayBar(
-    alertMessage: String?,
+    sessionState: AutoCalibrationSessionState,
     editingCornersPx: List<Point2D>,
-    floorWidthMeters: Double,
-    floorHeightMeters: Double,
     onIntent: (ControllerIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isQuadConvex = HomographyMath.isStrictlyConvexQuad(editingCornersPx)
-    val isValidationWarning = !isQuadConvex ||
-        alertMessage?.contains("Invalid", ignoreCase = true) == true
+    val canConfirm = sessionState.candidateCalibration != null && isQuadConvex && !sessionState.isCapturingBurst
+    val hasValidSize = sessionState.parsedMarkerSizeCm != null
+    val sampleCount = sessionState.samples.size
+    val canCapture = hasValidSize &&
+        !sessionState.isCapturingBurst &&
+        sampleCount < AutoCalibrationSessionState.MAX_SAMPLES
+
+    val isWarning = !isQuadConvex || sessionState.isErrorStatus || sessionState.markerSizeError != null
 
     Surface(
         modifier = modifier,
-        color = Color(0xDD121212),
-        shape = RoundedCornerShape(16.dp)
+        color = Color(0xE0121212),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // 1. Live ArUco detection + sample/quality badge row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (sessionState.isMarkerCurrentlyVisible) {
+                        "ArUco Tag Detected"
+                    } else {
+                        "Place ArUco Tag in View"
+                    },
+                    color = if (sessionState.isMarkerCurrentlyVisible) Color(0xFF00E676) else Color(0xFFFFB74D),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(
+                            color = if (sessionState.isMarkerCurrentlyVisible) Color(0x2800E676) else Color(0x28FFB74D),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+
+                val cand = sessionState.candidateCalibration
+                if (cand != null) {
+                    Text(
+                        text = "Samples: $sampleCount/3 • ${cand.quality.name} • ~%.1fm×%.1fm".format(
+                            cand.floorWidthMeters,
+                            cand.floorHeightMeters
+                        ),
+                        color = Color(0xFF80DEEA),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text(
+                        text = "Uncalibrated",
+                        color = Color(0xFFFFB74D),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            // 2. Status / Error / Intrinsics advisory message
+            val displayMessage = when {
+                !isQuadConvex -> "Invalid safe drive boundary: corners B0..B3 must form a convex area."
+                sessionState.markerSizeError != null -> sessionState.markerSizeError
+                else -> sessionState.statusMessage
+            }
             Text(
-                text = alertMessage
-                    ?: "Drag P0..P3 handles to floor corners, then tap Confirm Quad.",
-                color = if (isValidationWarning) Color(0xFFFF8A80) else Color(0xFF80DEEA),
+                text = displayMessage,
+                color = if (isWarning) Color(0xFFFF8A80) else Color(0xFFE0F7FA),
                 fontSize = 12.sp,
-                fontWeight = if (isValidationWarning) FontWeight.Bold else FontWeight.Medium
+                lineHeight = 15.sp,
+                fontWeight = if (isWarning) FontWeight.SemiBold else FontWeight.Normal,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
+            // 3. Marker Side Length Input + Auto-Calibrate / Add Sample button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = sessionState.markerSizeInputText,
+                    onValueChange = { onIntent(ControllerIntent.MarkerSizeCmChanged(it)) },
+                    label = { Text("Marker (cm)", fontSize = 10.sp) },
+                    singleLine = true,
+                    isError = sessionState.markerSizeError != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    textStyle = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF00E5FF),
+                        unfocusedBorderColor = Color(0xFF546E7A),
+                        errorBorderColor = Color(0xFFFF5252),
+                        focusedLabelColor = Color(0xFF80DEEA),
+                        unfocusedLabelColor = Color.LightGray
+                    ),
+                    modifier = Modifier.width(120.dp)
+                )
+
+                val captureButtonLabel = when {
+                    sessionState.isCapturingBurst ->
+                        "Capturing ${sessionState.captureProgressFrames}/${sessionState.captureTargetFrames}..."
+                    sampleCount == 0 -> "Auto-Calibrate"
+                    sampleCount < AutoCalibrationSessionState.MAX_SAMPLES -> "Add Sample ($sampleCount/3)"
+                    else -> "Max 3/3"
+                }
+
+                Button(
+                    onClick = {
+                        if (sampleCount == 0) {
+                            onIntent(ControllerIntent.AutoCalibrateClicked)
+                        } else {
+                            onIntent(ControllerIntent.AddCalibrationSampleClicked)
+                        }
+                    },
+                    enabled = canCapture,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF0288D1),
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                ) {
+                    Text(
+                        text = captureButtonLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // 4. Reset / Cancel / Confirm Action Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -401,14 +564,8 @@ fun CalibrationOverlayBar(
                 }
 
                 Button(
-                    onClick = {
-                        onIntent(
-                            ControllerIntent.ConfirmCalibrationClicked(
-                                floorWidthMeters = floorWidthMeters,
-                                floorHeightMeters = floorHeightMeters
-                            )
-                        )
-                    },
+                    onClick = { onIntent(ControllerIntent.ConfirmAutoCalibrationClicked) },
+                    enabled = canConfirm,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF00897B),
                         contentColor = Color.White
@@ -419,7 +576,7 @@ fun CalibrationOverlayBar(
                         .height(38.dp)
                 ) {
                     Text(
-                        text = "Confirm Quad",
+                        text = "Confirm",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1

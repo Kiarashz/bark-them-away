@@ -94,7 +94,12 @@ class PoseSmoother(
     /**
      * Applies EMA smoothing to a ground-projected [RobotPose].
      */
-    fun smoothPose(pose: RobotPose, floorWidthMeters: Double = 2.0, floorHeightMeters: Double = 1.5): RobotPose {
+    fun smoothPose(
+        pose: RobotPose,
+        floorWidthMeters: Double = 2.0,
+        floorHeightMeters: Double = 1.5,
+        isWithinSafeBoundaryCheck: ((Point2D) -> Boolean)? = null
+    ): RobotPose {
         if (lastMarkerId != null && lastMarkerId != pose.markerId) {
             reset()
         }
@@ -110,11 +115,13 @@ class PoseSmoother(
         } else {
             pose.normalizedPosition
         }
+        val withinBoundary = isWithinSafeBoundaryCheck?.invoke(filteredPos) ?: pose.isWithinSafeBoundary
 
         return pose.copy(
             positionMeters = filteredPos,
             normalizedPosition = normalizedPos,
-            headingRadFloor = filteredHeading
+            headingRadFloor = filteredHeading,
+            isWithinSafeBoundary = withinBoundary
         )
     }
 

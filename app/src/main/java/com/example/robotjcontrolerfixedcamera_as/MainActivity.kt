@@ -15,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.example.robotjcontrolerfixedcamera_as.audio.AndroidRepellentSoundPlayer
 import com.example.robotjcontrolerfixedcamera_as.ble.AndroidBleGattDriver
+import com.example.robotjcontrolerfixedcamera_as.homography.ArUcoFloorCalibrator
 import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
+import com.example.robotjcontrolerfixedcamera_as.homography.OpenCvMarkerPoseEstimator
 import com.example.robotjcontrolerfixedcamera_as.homography.SharedPreferencesCalibrationStorage
 import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalAdaptationManager
 import com.example.robotjcontrolerfixedcamera_as.ui.ControllerScreen
@@ -64,7 +66,8 @@ class MainActivity : ComponentActivity() {
             bleDriver = bleDriver,
             calibrationRepository = calibrationRepository,
             thermalAdaptationManager = thermalAdaptationManager,
-            repellentSoundPlayer = repellentSoundPlayer
+            repellentSoundPlayer = repellentSoundPlayer,
+            arUcoFloorCalibrator = ArUcoFloorCalibrator(OpenCvMarkerPoseEstimator())
         )
 
         setContent {

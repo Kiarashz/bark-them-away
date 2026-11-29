@@ -10,6 +10,8 @@ import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
 import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.state.SystemStateMachine
+import com.example.robotjcontrolerfixedcamera_as.homography.CalibrationRepository
+import com.example.robotjcontrolerfixedcamera_as.homography.InMemoryCalibrationStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +83,16 @@ class ControllerViewModelCatAutoTargetTest {
         Dispatchers.resetMain()
     }
 
+    private fun createSeededRepository(): CalibrationRepository {
+        val repo = CalibrationRepository(storage = InMemoryCalibrationStorage())
+        repo.saveCalibration(
+            imageCornersPx = CalibrationRepository.defaultInsetCorners(960.0, 1280.0),
+            floorWidthMeters = 2.0,
+            floorHeightMeters = 1.5
+        )
+        return repo
+    }
+
     private fun createRobotMarkerAt(
         xPx: Double = 480.0,
         yPx: Double = 640.0,
@@ -131,6 +143,7 @@ class ControllerViewModelCatAutoTargetTest {
         val viewModel = ControllerViewModel(
             bleDriver = fakeBle,
             stateMachine = SystemStateMachine(),
+            calibrationRepository = createSeededRepository(),
             clockMs = { 1000L }
         )
 
@@ -160,6 +173,7 @@ class ControllerViewModelCatAutoTargetTest {
         val viewModel = ControllerViewModel(
             bleDriver = fakeBle,
             stateMachine = SystemStateMachine(),
+            calibrationRepository = createSeededRepository(),
             clockMs = { 1000L }
         )
 
@@ -202,6 +216,7 @@ class ControllerViewModelCatAutoTargetTest {
         val viewModel = ControllerViewModel(
             bleDriver = fakeBle,
             stateMachine = SystemStateMachine(),
+            calibrationRepository = createSeededRepository(),
             clockMs = { 1000L }
         )
 
@@ -268,6 +283,7 @@ class ControllerViewModelCatAutoTargetTest {
         val viewModel = ControllerViewModel(
             bleDriver = fakeBle,
             stateMachine = SystemStateMachine(),
+            calibrationRepository = createSeededRepository(),
             clockMs = { 1000L }
         )
 
@@ -326,6 +342,7 @@ class ControllerViewModelCatAutoTargetTest {
         val viewModel = ControllerViewModel(
             bleDriver = fakeBle,
             stateMachine = SystemStateMachine(),
+            calibrationRepository = createSeededRepository(),
             clockMs = { 1000L }
         )
 

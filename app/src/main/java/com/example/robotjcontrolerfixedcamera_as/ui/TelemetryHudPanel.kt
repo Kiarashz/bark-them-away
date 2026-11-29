@@ -1,6 +1,5 @@
 package com.example.robotjcontrolerfixedcamera_as.ui
 
-import android.os.PowerManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,12 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.robotjcontrolerfixedcamera_as.domain.model.NavigationWaypoints
 import com.example.robotjcontrolerfixedcamera_as.domain.model.PointBTargetingMode
 import com.example.robotjcontrolerfixedcamera_as.domain.model.SystemState
 import com.example.robotjcontrolerfixedcamera_as.domain.model.TelemetrySnapshot
+import com.example.robotjcontrolerfixedcamera_as.thermal.ThermalStatusFormatter
 import kotlin.math.roundToInt
 
 /**
@@ -99,47 +100,60 @@ fun TelemetryHudPanel(
                 )
             }
 
-            // State, BLE Status & Floor Calibration Controls Row
+            // Row 1: Full-width System State & Fixed Single-Line Thermal Badge
+            val thermalBadge = ThermalStatusFormatter.format(telemetry.thermalStatusLevel)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "State: ${telemetry.systemState.name}",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodySmall
+                Text(
+                    text = "State: ${telemetry.systemState.name}",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
+
+                Text(
+                    text = thermalBadge.label,
+                    color = if (thermalBadge.isThrottled) Color(0xFFFF7043) else Color(0xFF81C784),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier
+                        .background(
+                            color = if (thermalBadge.isThrottled) Color(0x44FF5722) else Color(0x224CAF50),
+                            shape = RoundedCornerShape(6.dp)
                         )
-                        val isThermalThrottled = telemetry.thermalStatusLevel >= PowerManager.THERMAL_STATUS_SEVERE
-                        Text(
-                            text = if (isThermalThrottled) {
-                                "THERMAL THROTTLE (720p•15FPS•ROI)"
-                            } else {
-                                "Thermal: OK"
-                            },
-                            color = if (isThermalThrottled) Color(0xFFFF7043) else Color(0xFF81C784),
-                            fontSize = 10.sp,
-                            fontWeight = if (isThermalThrottled) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier
-                                .background(
-                                    color = if (isThermalThrottled) Color(0x44FF5722) else Color(0x224CAF50),
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                    Text(
-                        text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
-                        color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+
+            // Row 2: Full-width BLE Status & Floor Calibration / Connection Controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "BLE: ${telemetry.bleDeviceName ?: "Disconnected"}",
+                    color = if (telemetry.bleDeviceName != null) Color(0xFF81C784) else Color(0xFFE57373),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -217,7 +231,11 @@ fun TelemetryHudPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp)
+                ) {
                     Text(
                         text = if (isAutoCatMode) {
                             "Point B Mode: AUTO (Cat Detection)"
@@ -226,7 +244,10 @@ fun TelemetryHudPanel(
                         },
                         color = if (isAutoCatMode) Color(0xFFFFB74D) else Color(0xFF80DEEA),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     val cat = telemetry.detectedCat
                     val soundSuffix = if (telemetry.isRepellentSoundPlaying && telemetry.activeRepellentTrack != null) {
@@ -265,7 +286,10 @@ fun TelemetryHudPanel(
                         text = modeSubtext,
                         color = if (telemetry.isRepellentSoundPlaying) Color(0xFFFFD54F) else Color.LightGray,
                         fontSize = 10.sp,
-                        fontWeight = if (telemetry.isRepellentSoundPlaying) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (telemetry.isRepellentSoundPlaying) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -454,59 +478,55 @@ fun TelemetryHudPanel(
                 }
             }
 
-            // TRACKING_LOST Recovery Countdown Banner (FR-021 / T050)
-            if (telemetry.systemState == SystemState.TRACKING_LOST) {
-                val remainingSec = (telemetry.trackingLostRemainingMs.coerceAtLeast(0L)) / 1000.0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF4E342E), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            // Fixed-Height Prioritized Live Status & Alert Slot (013-calibration-handles-stable-status)
+            val statusBanner = HudStatusBannerFormatter.resolve(telemetry)
+            val statusBgColor = when (statusBanner.severity) {
+                HudStatusSeverity.FAULT -> Color(0xFF5D1010)
+                HudStatusSeverity.WARNING -> Color(0xFF4E342E)
+                HudStatusSeverity.INFO,
+                HudStatusSeverity.IDLE -> Color(0xFF1A1A1A)
+            }
+            val statusTextColor = when (statusBanner.severity) {
+                HudStatusSeverity.FAULT -> Color(0xFFFF8A80)
+                HudStatusSeverity.WARNING -> Color(0xFFFFD54F)
+                HudStatusSeverity.INFO -> Color(0xFFFFB74D)
+                HudStatusSeverity.IDLE -> Color(0xFF9E9E9E)
+            }
+            val statusFontWeight = when (statusBanner.severity) {
+                HudStatusSeverity.FAULT,
+                HudStatusSeverity.WARNING -> FontWeight.Bold
+                HudStatusSeverity.INFO -> FontWeight.Medium
+                HudStatusSeverity.IDLE -> FontWeight.Normal
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .background(statusBgColor, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = statusBanner.primaryText,
+                    color = statusTextColor,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = statusFontWeight,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                statusBanner.trailingBadgeText?.let { badge ->
                     Text(
-                        text = "TRACKING LOST — Motors [0, 0] • Re-acquiring Tag",
-                        color = Color(0xFFFFD54F),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "E-Stop in %.1fs".format(remainingSec),
+                        text = badge,
                         color = Color(0xFFFFAB91),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
-            }
-
-            // Out-of-Bounds Boundary Protection Alert Banner (FR-012 / FR-015 / T050)
-            if (telemetry.isOutOfBoundsFault || telemetry.robotPose?.isWithinBounds == false) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF5D1010), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "BOUNDARY FAULT: Robot outside calibrated floor quad [0..1]²",
-                        color = Color(0xFFFF8A80),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            // Optional Alert Banner
-            telemetry.alertMessage?.let { message ->
-                Text(
-                    text = message,
-                    color = Color(0xFFFFB74D),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
             }
         }
     }
