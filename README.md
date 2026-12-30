@@ -40,6 +40,9 @@ flowchart LR
 
 ## Getting Started: User Guide
 
+> [!TIP]
+> **Easier calibration and control:** the phone is usually mounted overhead, so tapping its screen is awkward. Enable **Developer options** and **USB debugging** on the Android device, connect it to your computer, and run the app from **Android Studio**. Use Android Studio's **Running Devices** window to mirror the phone's real screen, so you can calibrate (`Auto-Calibrate`, `B0..B3` handles, `Confirm`) and drive the app with your mouse.
+
 ### 1. ArUco Marker Requirements
 
 - **Dictionary**: **4x4 ArUco Dictionary (`DICT_4X4_50`)** is the primary default dictionary supported by the system (with `DICT_6X6_250` fallback).
