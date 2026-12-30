@@ -1,6 +1,6 @@
 # Meow Out
 
-An Android app that uses an overhead phone camera to detect cats, track an **Apitor Robot J** via an ArUco marker, and drive the robot (manually or automatically) while playing a repellent sound.
+An Android app that uses an overhead phone camera to detect cats, track an [**Apitor Robot J**](https://www.apitor.com/) via an ArUco marker, and drive the robot (manually or automatically) while playing a repellent sound.
 
 ## Demo
 
@@ -19,7 +19,7 @@ The video is a complementary walkthrough of the app in action. Follow the setup 
 | Robot tracking | OpenCV 4.10 ArUco markers (`DICT_4X4_50`, fallback `DICT_6X6_250`) with pose smoothing |
 | Floor calibration | Homography / metric floor plane solved from the robot's ArUco marker (0.5 m grid, safe drive boundary) |
 | Cat detection | Custom overhead fine-tuned **YOLO11n** (FP16 `.tflite`) running offline on Google **LiteRT** (~5 Hz) |
-| Robot control | Bluetooth Low Energy (GATT) to Apitor Robot J, closed-loop PID navigation with optical watchdog |
+| Robot control | Bluetooth Low Energy (GATT) to [Apitor Robot J](https://www.apitor.com/), closed-loop PID navigation with optical watchdog |
 | Audio | Android repellent sound player |
 | Async | Kotlin Coroutines |
 | Build | Gradle (Kotlin DSL), AGP 9.5, minSdk 24 |
