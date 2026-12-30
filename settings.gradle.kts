@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Watching RobotJ"
+rootProject.name = "Meow Out"
 include(":app")
  
