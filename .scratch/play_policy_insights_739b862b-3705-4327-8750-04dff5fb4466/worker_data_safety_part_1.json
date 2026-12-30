@@ -1,0 +1,75 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "USER_ACCOUNT",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt"
+      ],
+      "evidence": "The pattern 'uid' matched Bluetooth GATT service/characteristic UUIDs (e.g., UUID_SERVICE, serviceUuids) in AndroidBleGattDriver.kt used strictly for local Bluetooth LE hardware communication with the Apitor Robot J device. No user account data is collected, stored, or transmitted off-device.",
+      "recommendation": "No action required. The data is processed strictly on-device for local Bluetooth LE hardware communication.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "MUSIC",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/audio/AndroidRepellentSoundPlayer.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/audio/RepellentSoundPlayer.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/control/OpticalWatchdog.kt"
+      ],
+      "evidence": "The audio player plays pre-bundled cat-repellent MP3 sound effects stored in local app assets (assets/repellent_sounds/) using Android's MediaPlayer. No user music files or audio data are accessed, collected, or transmitted off-device.",
+      "recommendation": "No action required. Audio playback is restricted to bundled application sound assets processed locally on-device.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "PRECISE_LOCATION",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+      ],
+      "evidence": "Manifest permission ACCESS_FINE_LOCATION is requested in MainActivity.kt solely to satisfy legacy Android OS requirements for Bluetooth LE scanning (API level <= 30). No GPS or precise location data is queried, collected, or transmitted off-device.",
+      "recommendation": "No action required. Precise location permission is required for legacy BLE scanning and no location data is collected or transmitted off-device.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "APPROX_LOCATION",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+      ],
+      "evidence": "Manifest permission ACCESS_COARSE_LOCATION is requested in MainActivity.kt solely to satisfy legacy Android OS requirements for Bluetooth LE scanning (API level <= 30). No approximate location data is queried, collected, or transmitted off-device.",
+      "recommendation": "No action required. Coarse location permission is required for legacy BLE scanning and no location data is collected or transmitted off-device.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    }
+  ]
+}

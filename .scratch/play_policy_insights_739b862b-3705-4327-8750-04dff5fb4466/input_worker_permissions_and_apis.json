@@ -1,0 +1,79 @@
+{
+    "APP_DIR": "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out",
+    "APP_NAME": "app_name",
+    "PACKAGE_NAME": "com.zamanifar.meowout_robotj",
+    "REPO_ROOT": "C:\\Users\\kiara\\.android-studio\\skills\\play-policy-insights",
+    "TARGET_SDK": 37,
+    "TEMP_DIR": "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\.scratch\\play_policy_insights_739b862b-3705-4327-8750-04dff5fb4466",
+    "data_sources": {
+        "APPROX_LOCATION": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt (Pattern: ACCESS_COARSE_LOCATION)"
+        ],
+        "MUSIC": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\audio\\AndroidRepellentSoundPlayer.kt (Pattern: MediaPlayer)",
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\audio\\RepellentSoundPlayer.kt (Pattern: track)",
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\control\\OpticalWatchdog.kt (Pattern: track)"
+        ],
+        "OTHER_APP_PERFORMANCE": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerScreen.kt (Pattern: telemetry)",
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerViewModel.kt (Pattern: telemetry)",
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\HudStatusBannerFormatter.kt (Pattern: telemetry)"
+        ],
+        "PERFORMANCE_DIAGNOSTICS": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\thermal\\ThermalAdaptationManager.kt (Pattern: PowerManager)"
+        ],
+        "PHOTOS": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt (Pattern: CAMERA)",
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\homography\\ArUcoFloorCalibrator.kt (Pattern: CAMERA)",
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerScreen.kt (Pattern: CAMERA)"
+        ],
+        "PRECISE_LOCATION": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt (Pattern: ACCESS_FINE_LOCATION)"
+        ],
+        "USER_ACCOUNT": [
+            "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ble\\AndroidBleGattDriver.kt (Pattern: uid)"
+        ]
+    },
+    "disclosure": [
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\audio\\AndroidRepellentSoundPlayer.kt (Pattern: Accept)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\homography\\CalibrationSampleCollector.kt (Pattern: collect)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerScreen.kt (Pattern: collect)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerViewModel.kt (Pattern: collect)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\TelemetryHudPanel.kt (Pattern: AlertDialog)"
+    ],
+    "found_urls": [],
+    "requested_permissions": {
+        "LOCATION": [
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION"
+        ],
+        "PHOTOS": [
+            "android.permission.CAMERA"
+        ],
+        "VIDEOS": [
+            "android.permission.CAMERA"
+        ]
+    },
+    "semantic_files": {
+        "CONFIG": [
+            "PidControllerConfig.kt"
+        ],
+        "MUSIC": [
+            "AndroidRepellentSoundPlayer.kt",
+            "RepellentSoundPlayer.kt"
+        ],
+        "OTHER_APP_PERFORMANCE": [
+            "TelemetrySnapshot.kt",
+            "TelemetryHudPanel.kt"
+        ],
+        "OTHER_AUDIO": [
+            "AndroidRepellentSoundPlayer.kt",
+            "RepellentSoundPlayer.kt"
+        ],
+        "PHOTOS": [
+            "CameraOverlayCanvas.kt",
+            "Camera2IntrinsicsExtractor.kt",
+            "CameraFrameAnalyzer.kt"
+        ]
+    }
+}

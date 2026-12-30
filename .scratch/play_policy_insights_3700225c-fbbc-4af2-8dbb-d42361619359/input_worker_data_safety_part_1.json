@@ -1,0 +1,79 @@
+{
+    "APP_DIR": "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out",
+    "APP_NAME": "app_name",
+    "GOAL_NAME": "data_safety_part_1",
+    "PACKAGE_NAME": "com.zamanifar.meowout_robotj",
+    "REPO_ROOT": "C:\\Users\\kiara\\.android-studio\\skills\\play-policy-insights",
+    "TARGET_SDK": 37,
+    "TEMP_DIR": "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\.scratch\\play_policy_insights_3700225c-fbbc-4af2-8dbb-d42361619359",
+    "data_sources": {
+        "APPROX_LOCATION": {
+            "description": "User or device physical location to an area greater than or equal to 3 square kilometers, such as the city a user is in, or location provided by Android\u2019s ACCESS_COARSE_LOCATION permission.",
+            "findings": [
+                "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt (Pattern: ACCESS_COARSE_LOCATION)"
+            ]
+        },
+        "MUSIC": {
+            "description": "A user\u2019s music files.",
+            "findings": [
+                "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\audio\\AndroidRepellentSoundPlayer.kt (Pattern: MediaPlayer)",
+                "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\audio\\RepellentSoundPlayer.kt (Pattern: track)",
+                "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\control\\OpticalWatchdog.kt (Pattern: track)"
+            ]
+        },
+        "PRECISE_LOCATION": {
+            "description": "User or device physical location within an area less than 3 square kilometers, such as location provided by Android\u2019s ACCESS_FINE_LOCATION permission.",
+            "findings": [
+                "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt (Pattern: ACCESS_FINE_LOCATION)"
+            ]
+        },
+        "USER_ACCOUNT": {
+            "description": "Identifiers that relate to an identifiable person. For example, an account ID, account number, or account name.",
+            "findings": [
+                "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ble\\AndroidBleGattDriver.kt (Pattern: uid)"
+            ]
+        }
+    },
+    "disclosure": [
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\audio\\AndroidRepellentSoundPlayer.kt (Pattern: Accept)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\homography\\CalibrationSampleCollector.kt (Pattern: collect)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerScreen.kt (Pattern: collect)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\ControllerViewModel.kt (Pattern: collect)",
+        "app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\ui\\TelemetryHudPanel.kt (Pattern: AlertDialog)"
+    ],
+    "found_urls": [],
+    "requested_permissions": {
+        "LOCATION": [
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION"
+        ],
+        "PHOTOS": [
+            "android.permission.CAMERA"
+        ],
+        "VIDEOS": [
+            "android.permission.CAMERA"
+        ]
+    },
+    "semantic_files": {
+        "CONFIG": [
+            "PidControllerConfig.kt"
+        ],
+        "MUSIC": [
+            "AndroidRepellentSoundPlayer.kt",
+            "RepellentSoundPlayer.kt"
+        ],
+        "OTHER_APP_PERFORMANCE": [
+            "TelemetrySnapshot.kt",
+            "TelemetryHudPanel.kt"
+        ],
+        "OTHER_AUDIO": [
+            "AndroidRepellentSoundPlayer.kt",
+            "RepellentSoundPlayer.kt"
+        ],
+        "PHOTOS": [
+            "CameraOverlayCanvas.kt",
+            "Camera2IntrinsicsExtractor.kt",
+            "CameraFrameAnalyzer.kt"
+        ]
+    }
+}

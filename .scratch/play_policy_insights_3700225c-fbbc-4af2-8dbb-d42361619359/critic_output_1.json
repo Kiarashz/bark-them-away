@@ -1,0 +1,7 @@
+{
+  "9": {
+    "action": "PRUNED",
+    "confidence": "High",
+    "critic_justification": "The claim is based solely on permission presence. ACCESS_FINE_LOCATION and ACCESS_COARSE_LOCATION are requested only on legacy Android versions (SDK <= 30) as a prerequisite for Bluetooth LE scanning, with maxSdkVersion=\"30\" in AndroidManifest.xml and neverForLocation specified for BLUETOOTH_SCAN on Android 12+. There is no evidence of actual location data access, tracking, or network transmission in the codebase."
+  }
+}

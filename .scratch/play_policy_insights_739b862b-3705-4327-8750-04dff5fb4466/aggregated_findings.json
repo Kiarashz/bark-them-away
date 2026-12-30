@@ -1,0 +1,187 @@
+{
+    "findings": [
+        {
+            "psl_constant": "USER_ACCOUNT",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt"
+            ],
+            "evidence": "The pattern 'uid' matched Bluetooth GATT service/characteristic UUIDs (e.g., UUID_SERVICE, serviceUuids) in AndroidBleGattDriver.kt used strictly for local Bluetooth LE hardware communication with the Apitor Robot J device. No user account data is collected, stored, or transmitted off-device.",
+            "recommendation": "No action required. The data is processed strictly on-device for local Bluetooth LE hardware communication.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local functionality only",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "1"
+        },
+        {
+            "psl_constant": "MUSIC",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/audio/AndroidRepellentSoundPlayer.kt",
+                "app/src/main/java/com/zamanifar/meowout_robotj/audio/RepellentSoundPlayer.kt",
+                "app/src/main/java/com/zamanifar/meowout_robotj/control/OpticalWatchdog.kt"
+            ],
+            "evidence": "The audio player plays pre-bundled cat-repellent MP3 sound effects stored in local app assets (assets/repellent_sounds/) using Android's MediaPlayer. No user music files or audio data are accessed, collected, or transmitted off-device.",
+            "recommendation": "No action required. Audio playback is restricted to bundled application sound assets processed locally on-device.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local functionality only",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "2"
+        },
+        {
+            "psl_constant": "PRECISE_LOCATION",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+            ],
+            "evidence": "Manifest permission ACCESS_FINE_LOCATION is requested in MainActivity.kt solely to satisfy legacy Android OS requirements for Bluetooth LE scanning (API level <= 30). No GPS or precise location data is queried, collected, or transmitted off-device.",
+            "recommendation": "No action required. Precise location permission is required for legacy BLE scanning and no location data is collected or transmitted off-device.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local functionality only",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "3"
+        },
+        {
+            "psl_constant": "APPROX_LOCATION",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+            ],
+            "evidence": "Manifest permission ACCESS_COARSE_LOCATION is requested in MainActivity.kt solely to satisfy legacy Android OS requirements for Bluetooth LE scanning (API level <= 30). No approximate location data is queried, collected, or transmitted off-device.",
+            "recommendation": "No action required. Coarse location permission is required for legacy BLE scanning and no location data is collected or transmitted off-device.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local functionality only",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "4"
+        },
+        {
+            "psl_constant": "PHOTOS",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt",
+                "app/src/main/java/com/zamanifar/meowout_robotj/homography/ArUcoFloorCalibrator.kt",
+                "app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt"
+            ],
+            "evidence": "Camera frames are captured via CameraX and processed 100% locally on-device using OpenCV and LiteRT for ArUco marker pose estimation and cat detection. No INTERNET permission is declared in AndroidManifest.xml and no image data is transferred off-device.",
+            "recommendation": "Confirm in the Play Store Data Safety declaration that Photos and Videos are not collected or shared off-device.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "App functionality (On-device camera processing for robot vision navigation and cat detection)",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_2.json",
+            "finding_id": "5"
+        },
+        {
+            "psl_constant": "PERFORMANCE_DIAGNOSTICS",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/thermal/ThermalAdaptationManager.kt"
+            ],
+            "evidence": "Device thermal status is monitored locally via Android PowerManager to dynamically scale camera capture resolution (1280x960 to 960x720) and analysis cadence (30 FPS to 15 FPS) under severe heat conditions. No diagnostic data is logged or transmitted off-device.",
+            "recommendation": "No updates required for Play Store Data Safety form as thermal diagnostic data remains strictly local to the device.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "App functionality (On-device thermal monitoring for adaptive vision pipeline performance)",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_2.json",
+            "finding_id": "6"
+        },
+        {
+            "psl_constant": "OTHER_APP_PERFORMANCE",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt",
+                "app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt"
+            ],
+            "evidence": "Vision pipeline FPS, end-to-end latency, motor PWM commands, and PID navigation error metrics are maintained in local StateFlow telemetry objects solely for rendering the operator HUD overlay on screen. No performance metrics leave the device.",
+            "recommendation": "No updates required for Play Store Data Safety form as app performance metrics are restricted to on-device UI rendering.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "App functionality (On-device telemetry calculation and HUD preview rendering)",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_2.json",
+            "finding_id": "7"
+        },
+        {
+            "psl_constant": "OTHER_APP_PERFORMANCE",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "app/src/main/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatter.kt"
+            ],
+            "evidence": "Telemetry data (FPS, latency, system state, robot pose) in HudStatusBannerFormatter.kt is formatted and rendered purely for local HUD UI components on-device. There are no network requests, remote loggers, or 3rd-party analytics SDKs transferring performance data off-device.",
+            "recommendation": "No action required. On-device local telemetry formatting is exempt from Play Store Data Safety collection declarations.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local functionality only",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_3.json",
+            "finding_id": "8"
+        },
+        {
+            "policy_id": "location_access_policy",
+            "issue_summary": "Location permissions requested at startup without prominent in-app disclosure",
+            "severity": "IMPORTANT",
+            "files_involved": [
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\AndroidManifest.xml",
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt"
+            ],
+            "evidence": "In AndroidManifest.xml (lines 17-18) and MainActivity.kt (lines 116-122), ACCESS_FINE_LOCATION and ACCESS_COARSE_LOCATION are requested directly via permissionLauncher.launch() at app launch without displaying a prominent in-app disclosure dialog explaining location data collection.",
+            "recommendation": "Implement a Prominent In-App Disclosure dialog explaining what location data is collected before requesting foreground location permissions, or remove location permissions if location tracking is not required.",
+            "worker_file": "worker_permissions_and_apis.json",
+            "finding_id": "9"
+        },
+        {
+            "policy_id": "location_access_policy",
+            "issue_summary": "Precise location requested on Target SDK 37 without Location Button API",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\AndroidManifest.xml",
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt"
+            ],
+            "evidence": "AndroidManifest.xml (line 17) and MainActivity.kt (line 116) request ACCESS_FINE_LOCATION on Target SDK 37.",
+            "recommendation": "Migrate to the Location Button API as the minimum scope mechanism for precise foreground location on Android 17+ (Target SDK 37).",
+            "worker_file": "worker_permissions_and_apis.json",
+            "finding_id": "10"
+        }
+    ]
+}

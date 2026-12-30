@@ -1,0 +1,22 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "OTHER_APP_PERFORMANCE",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "C:/Users/kiara/AndroidStudioProjects/meow-out/app/src/main/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatter.kt"
+      ],
+      "evidence": "TelemetrySnapshot and HudStatusBannerFormatter handle on-device UI rendering and status banner formatting locally within Jetpack Compose and ViewModel state. No telemetry or app performance data is transmitted off-device.",
+      "recommendation": "No action required. The data is processed locally on-device and is exempt from Data Safety disclosure requirements.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    }
+  ]
+}

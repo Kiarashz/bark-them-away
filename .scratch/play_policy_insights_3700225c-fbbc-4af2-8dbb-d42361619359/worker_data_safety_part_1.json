@@ -1,0 +1,75 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "MUSIC",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/audio/AndroidRepellentSoundPlayer.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/audio/RepellentSoundPlayer.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/control/OpticalWatchdog.kt"
+      ],
+      "evidence": "AndroidRepellentSoundPlayer plays bundled local .mp3 assets on-device via MediaPlayer. No music data or audio files are transmitted off-device.",
+      "recommendation": "No action required. Audio playback is strictly local on-device.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "USER_ACCOUNT",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt"
+      ],
+      "evidence": "Pattern 'uid' in AndroidBleGattDriver refers to Bluetooth GATT service and characteristic UUIDs (e.g. UUID_SERVICE) for BLE hardware control. No user account identifiers exist or leave the device.",
+      "recommendation": "No action required. Code uses UUIDs for BLE GATT communication, not user account identifiers.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "PRECISE_LOCATION",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+      ],
+      "evidence": "ACCESS_FINE_LOCATION permission is requested in MainActivity for legacy BLE scanning on Android 11 (API 30) and below. No location data is read or transmitted off-device.",
+      "recommendation": "No action required. Location permission is only requested for legacy BLE scanning and no location data is collected or transferred.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "APPROX_LOCATION",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+      ],
+      "evidence": "ACCESS_COARSE_LOCATION permission is requested in MainActivity for legacy BLE scanning on Android 11 (API 30) and below. No approximate location data is read or transmitted off-device.",
+      "recommendation": "No action required. Location permission is only requested for legacy BLE scanning and no location data is collected or transmitted.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+    "data_safety_mismatches": [],
+    "findings": [
+        {
+            "evidence": "AndroidManifest.xml (line 18) and MainActivity.kt (line 119) request ACCESS_FINE_LOCATION while targeting SDK 37 without utilizing the Location Button API.\n\n**Critic Verification**: Automatically verified (bypassed critic review). (Confidence: High)",
+            "files_involved": [
+                "app/src/main/AndroidManifest.xml",
+                "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+            ],
+            "finding_id": "10",
+            "issue_summary": "Precise location requested on Target SDK 37 without Location Button API",
+            "policy_id": "location_access_policy",
+            "recommendation": "Migrate to the Location Button API as the minimum scope mechanism for precise foreground location.",
+            "severity": "SUGGESTION"
+        }
+    ],
+    "manual_review": [],
+    "metadata": {
+        "app_id": "com.zamanifar.meowout_robotj",
+        "overall_compliance": "Compliant",
+        "scan_date": "2026-12-30T19:08:21.288742"
+    },
+    "suggested_declaration": {
+        "collected_data": []
+    }
+}

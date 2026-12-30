@@ -1,0 +1,38 @@
+{
+    "data_safety_mismatches": [],
+    "findings": [
+        {
+            "evidence": "In AndroidManifest.xml (lines 17-18) and MainActivity.kt (lines 116-122), ACCESS_FINE_LOCATION and ACCESS_COARSE_LOCATION are requested directly via permissionLauncher.launch() at app launch without displaying a prominent in-app disclosure dialog explaining location data collection.\n\n**Critic Verification**: Verified in AndroidManifest.xml (lines 17-18) and MainActivity.kt (lines 116-122). MainActivity requests ACCESS_FINE_LOCATION and ACCESS_COARSE_LOCATION at launch inside onCreate() via permissionLauncher.launch() without first displaying a prominent in-app disclosure dialog. (Confidence: High)",
+            "files_involved": [
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\AndroidManifest.xml",
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt"
+            ],
+            "finding_id": "9",
+            "issue_summary": "Location permissions requested at startup without prominent in-app disclosure",
+            "policy_id": "location_access_policy",
+            "recommendation": "Implement a Prominent In-App Disclosure dialog explaining what location data is collected before requesting foreground location permissions, or remove location permissions if location tracking is not required.",
+            "severity": "IMPORTANT"
+        },
+        {
+            "evidence": "AndroidManifest.xml (line 17) and MainActivity.kt (line 116) request ACCESS_FINE_LOCATION on Target SDK 37.\n\n**Critic Verification**: Automatically verified (bypassed critic review). (Confidence: High)",
+            "files_involved": [
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\AndroidManifest.xml",
+                "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\java\\com\\zamanifar\\meowout_robotj\\MainActivity.kt"
+            ],
+            "finding_id": "10",
+            "issue_summary": "Precise location requested on Target SDK 37 without Location Button API",
+            "policy_id": "location_access_policy",
+            "recommendation": "Migrate to the Location Button API as the minimum scope mechanism for precise foreground location on Android 17+ (Target SDK 37).",
+            "severity": "SUGGESTION"
+        }
+    ],
+    "manual_review": [],
+    "metadata": {
+        "app_id": "com.zamanifar.meowout_robotj",
+        "overall_compliance": "Needs review",
+        "scan_date": "2026-12-30T19:01:49.821373"
+    },
+    "suggested_declaration": {
+        "collected_data": []
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "OTHER_APP_PERFORMANCE",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatter.kt"
+      ],
+      "evidence": "Telemetry data (FPS, latency, system state, robot pose) in HudStatusBannerFormatter.kt is formatted and rendered purely for local HUD UI components on-device. There are no network requests, remote loggers, or 3rd-party analytics SDKs transferring performance data off-device.",
+      "recommendation": "No action required. On-device local telemetry formatting is exempt from Play Store Data Safety collection declarations.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local functionality only",
+      "linked_to_user": false
+    }
+  ]
+}

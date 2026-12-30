@@ -1,0 +1,59 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "PHOTOS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/homography/ArUcoFloorCalibrator.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt"
+      ],
+      "evidence": "Camera frames are captured via CameraX and processed 100% locally on-device using OpenCV and LiteRT for ArUco marker pose estimation and cat detection. No INTERNET permission is declared in AndroidManifest.xml and no image data is transferred off-device.",
+      "recommendation": "Confirm in the Play Store Data Safety declaration that Photos and Videos are not collected or shared off-device.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality (On-device camera processing for robot vision navigation and cat detection)",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "PERFORMANCE_DIAGNOSTICS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/thermal/ThermalAdaptationManager.kt"
+      ],
+      "evidence": "Device thermal status is monitored locally via Android PowerManager to dynamically scale camera capture resolution (1280x960 to 960x720) and analysis cadence (30 FPS to 15 FPS) under severe heat conditions. No diagnostic data is logged or transmitted off-device.",
+      "recommendation": "No updates required for Play Store Data Safety form as thermal diagnostic data remains strictly local to the device.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality (On-device thermal monitoring for adaptive vision pipeline performance)",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "OTHER_APP_PERFORMANCE",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt",
+        "app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt"
+      ],
+      "evidence": "Vision pipeline FPS, end-to-end latency, motor PWM commands, and PID navigation error metrics are maintained in local StateFlow telemetry objects solely for rendering the operator HUD overlay on screen. No performance metrics leave the device.",
+      "recommendation": "No updates required for Play Store Data Safety form as app performance metrics are restricted to on-device UI rendering.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality (On-device telemetry calculation and HUD preview rendering)",
+      "linked_to_user": false
+    }
+  ]
+}

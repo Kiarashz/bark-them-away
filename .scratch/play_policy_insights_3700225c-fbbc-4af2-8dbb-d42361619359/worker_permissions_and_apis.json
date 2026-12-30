@@ -1,0 +1,27 @@
+{
+  "domain": "Permissions and APIs",
+  "findings": [
+    {
+      "policy_id": "location_access_policy",
+      "issue_summary": "App purpose does not imply location, yet foreground location permissions are requested without a prominent in-app disclosure",
+      "severity": "IMPORTANT",
+      "files_involved": [
+        "app/src/main/AndroidManifest.xml",
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+      ],
+      "evidence": "In AndroidManifest.xml (lines 17-22) and MainActivity.kt (lines 115-128), ACCESS_FINE_LOCATION and ACCESS_COARSE_LOCATION permissions are requested at startup without displaying a prominent in-app disclosure dialog explaining what location data is collected before requesting permission.",
+      "recommendation": "Implement a Prominent In-App Disclosure dialog explaining what location data is collected before requesting foreground permission."
+    },
+    {
+      "policy_id": "location_access_policy",
+      "issue_summary": "Precise location requested on Target SDK 37 without Location Button API",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "app/src/main/AndroidManifest.xml",
+        "app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt"
+      ],
+      "evidence": "AndroidManifest.xml (line 18) and MainActivity.kt (line 119) request ACCESS_FINE_LOCATION while targeting SDK 37 without utilizing the Location Button API.",
+      "recommendation": "Migrate to the Location Button API as the minimum scope mechanism for precise foreground location."
+    }
+  ]
+}

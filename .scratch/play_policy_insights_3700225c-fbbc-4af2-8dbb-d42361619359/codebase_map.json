@@ -1,0 +1,12 @@
+{
+    "key_files": {
+        "gradles": [
+            "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\build.gradle.kts",
+            "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\settings.gradle.kts",
+            "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\build.gradle.kts"
+        ],
+        "manifests": [
+            "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out\\app\\src\\main\\AndroidManifest.xml"
+        ]
+    }
+}

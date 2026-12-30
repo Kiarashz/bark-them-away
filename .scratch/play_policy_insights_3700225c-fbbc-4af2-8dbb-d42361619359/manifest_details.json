@@ -1,0 +1,17 @@
+{
+    "app_dir": "C:\\Users\\kiara\\AndroidStudioProjects\\meow-out",
+    "app_label": "app_name",
+    "foreground_services": [],
+    "package_name": "com.zamanifar.meowout_robotj",
+    "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.CAMERA",
+        "android.permission.WAKE_LOCK"
+    ],
+    "target_sdk": 37
+}
