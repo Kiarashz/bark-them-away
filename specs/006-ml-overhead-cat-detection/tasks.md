@@ -36,7 +36,7 @@ description: "Task list for On-Device ML Cat Detection for Overhead Camera"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [X] T003 Define `MlObjectCandidate` (`label: String`, `confidence: Float` in `[0.0f, 1.0f]`, `normalizedTop: Float`, `normalizedLeft: Float`, `normalizedBottom: Float`, `normalizedRight: Float` in `[0.0, 1.0]`) and the `CatInferenceEngine` functional interface (`runInference(rgbInputBuffer: ByteBuffer, inputWidth: Int, inputHeight: Int): List<MlObjectCandidate>`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetector.kt`
+- [X] T003 Define `MlObjectCandidate` (`label: String`, `confidence: Float` in `[0.0f, 1.0f]`, `normalizedTop: Float`, `normalizedLeft: Float`, `normalizedBottom: Float`, `normalizedRight: Float` in `[0.0, 1.0]`) and the `CatInferenceEngine` functional interface (`runInference(rgbInputBuffer: ByteBuffer, inputWidth: Int, inputHeight: Int): List<MlObjectCandidate>`) in `app/src/main/java/com/zamanifar/meowout_robotj/vision/MlCatDetector.kt`
 
 **Checkpoint**: Foundation ready — user story implementation can now begin
 
@@ -52,11 +52,11 @@ description: "Task list for On-Device ML Cat Detection for Overhead Camera"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T004 [P] [US1] Write unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetectorTest.kt` verifying that `MlCatDetector` detects stationary and moving `"cat"` candidates with `confidence >= 0.45f` (`DetectedCat.MIN_CAT_CONFIDENCE`), scales normalized `[normalizedTop, normalizedLeft, normalizedBottom, normalizedRight]` coordinates to `[0.0..frameWidthPx, 0.0..frameHeightPx]` (`right > left`, `bottom > top`), computes `groundContactPx` at `x = (left + right) / 2.0, y = bottom * 0.9 + top * 0.1`, and selects the single highest-confidence `DetectedCat` when multiple cats are visible
+- [X] T004 [P] [US1] Write unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/vision/MlCatDetectorTest.kt` verifying that `MlCatDetector` detects stationary and moving `"cat"` candidates with `confidence >= 0.45f` (`DetectedCat.MIN_CAT_CONFIDENCE`), scales normalized `[normalizedTop, normalizedLeft, normalizedBottom, normalizedRight]` coordinates to `[0.0..frameWidthPx, 0.0..frameHeightPx]` (`right > left`, `bottom > top`), computes `groundContactPx` at `x = (left + right) / 2.0, y = bottom * 0.9 + top * 0.1`, and selects the single highest-confidence `DetectedCat` when multiple cats are visible
 
 ### Implementation for User Story 1
 
-- [X] T005 [US1] Implement `MlCatDetector` (implementing `CatDetector`) with reusable direct `ByteBuffer` (`300 * 300 * 3` bytes, `ByteOrder.nativeOrder()`) luminance-to-RGB resampling, `MlKitOnDeviceCatInferenceEngine` object localization + semantic cat classification, `"cat"` candidate scaling/clamping (`CatBoundingBoxPx.clamped` in `[0.0..frameWidthPx, 0.0..frameHeightPx]`), and highest-confidence selection (`maxByOrNull { it.confidence }`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetector.kt`
+- [X] T005 [US1] Implement `MlCatDetector` (implementing `CatDetector`) with reusable direct `ByteBuffer` (`300 * 300 * 3` bytes, `ByteOrder.nativeOrder()`) luminance-to-RGB resampling, `MlKitOnDeviceCatInferenceEngine` object localization + semantic cat classification, `"cat"` candidate scaling/clamping (`CatBoundingBoxPx.clamped` in `[0.0..frameWidthPx, 0.0..frameHeightPx]`), and highest-confidence selection (`maxByOrNull { it.confidence }`) in `app/src/main/java/com/zamanifar/meowout_robotj/vision/MlCatDetector.kt`
 
 **Checkpoint**: User Story 1 (MVP) is complete and independently testable
 
@@ -70,12 +70,12 @@ description: "Task list for On-Device ML Cat Detection for Overhead Camera"
 
 ### Tests for User Story 2 ⚠️
 
-- [X] T006 [P] [US2] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetectorTest.kt` verifying that non-cat classes (`"chair"`, `"dining table"`, `"couch"`, `"tv"`, `"refrigerator"`, `"person"`, `"dog"`), background noise, and `"cat"` candidates below `minConfidence` (`0.45f`) return `null`, and that candidate boxes overlapping the $1.5\times$ expanded robot chassis exclusion zone around `excludedMarkerCornersPx` (`interArea / minBoxArea >= 0.15`) are rejected while nearby non-overlapping cats are still detected
+- [X] T006 [P] [US2] Add unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/vision/MlCatDetectorTest.kt` verifying that non-cat classes (`"chair"`, `"dining table"`, `"couch"`, `"tv"`, `"refrigerator"`, `"person"`, `"dog"`), background noise, and `"cat"` candidates below `minConfidence` (`0.45f`) return `null`, and that candidate boxes overlapping the $1.5\times$ expanded robot chassis exclusion zone around `excludedMarkerCornersPx` (`interArea / minBoxArea >= 0.15`) are rejected while nearby non-overlapping cats are still detected
 
 ### Implementation for User Story 2
 
-- [X] T007 [US2] Enforce strict semantic `"cat"` label filtering, `minConfidence` (`0.45f`) thresholding, degenerate box rejection (`widthPx < 8.0 || heightPx < 8.0`), and $1.5\times$ marker-span robot chassis exclusion zone filtering (`interArea / minBoxArea >= 0.15` against `excludedMarkerCornersPx`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetector.kt`
-- [X] T008 [US2] Replace the legacy `absdiff` 45x45 box filter contrast heuristic and `haarcascade_frontalcatface_extended.xml` cascade logic in `OpenCvCatDetector` by delegating `detectCat(...)` to `MlCatDetector` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/OpenCvCatDetector.kt`
+- [X] T007 [US2] Enforce strict semantic `"cat"` label filtering, `minConfidence` (`0.45f`) thresholding, degenerate box rejection (`widthPx < 8.0 || heightPx < 8.0`), and $1.5\times$ marker-span robot chassis exclusion zone filtering (`interArea / minBoxArea >= 0.15` against `excludedMarkerCornersPx`) in `app/src/main/java/com/zamanifar/meowout_robotj/vision/MlCatDetector.kt`
+- [X] T008 [US2] Replace the legacy `absdiff` 45x45 box filter contrast heuristic and `haarcascade_frontalcatface_extended.xml` cascade logic in `OpenCvCatDetector` by delegating `detectCat(...)` to `MlCatDetector` in `app/src/main/java/com/zamanifar/meowout_robotj/vision/OpenCvCatDetector.kt`
 
 **Checkpoint**: User Stories 1 and 2 are complete and independently verified
 
@@ -89,11 +89,11 @@ description: "Task list for On-Device ML Cat Detection for Overhead Camera"
 
 ### Tests for User Story 3 ⚠️
 
-- [X] T009 [P] [US3] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetectorTest.kt` verifying safe `null` return on invalid/empty frame dimensions (`width <= 0`, `height <= 0`, `lumaBytes.size < width * height`), exception resilience during inference, and idempotent `close()` cleanup
+- [X] T009 [P] [US3] Add unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/vision/MlCatDetectorTest.kt` verifying safe `null` return on invalid/empty frame dimensions (`width <= 0`, `height <= 0`, `lumaBytes.size < width * height`), exception resilience during inference, and idempotent `close()` cleanup
 
 ### Implementation for User Story 3
 
-- [X] T010 [US3] Wire `MlCatDetector(appContext = context.applicationContext)` into `CameraFrameAnalyzer` and invoke `mlCatDetector.close()` inside `DisposableEffect` cleanup in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T010 [US3] Wire `MlCatDetector(appContext = context.applicationContext)` into `CameraFrameAnalyzer` and invoke `mlCatDetector.close()` inside `DisposableEffect` cleanup in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
 
 **Checkpoint**: All 3 User Stories are complete and integrated
 
@@ -103,7 +103,7 @@ description: "Task list for On-Device ML Cat Detection for Overhead Camera"
 
 **Purpose**: Run full JVM unit test suite and verify debug APK packaging
 
-- [X] T011 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest --no-daemon`) and verify `MlCatDetectorTest`, `ControllerViewModelCatAutoTargetTest`, and `ControllerViewModelRepellentSoundTest` all pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T011 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest --no-daemon`) and verify `MlCatDetectorTest`, `ControllerViewModelCatAutoTargetTest`, and `ControllerViewModelRepellentSoundTest` all pass in `app/src/test/java/com/zamanifar/meowout_robotj/`
 - [X] T012 Assemble debug APK (`.\gradlew.bat assembleDebug --no-daemon`) and verify all validation scenarios in `specs/006-ml-overhead-cat-detection/quickstart.md`
 
 ---
@@ -141,8 +141,8 @@ Task T001: "Add ML Kit object-detection and image-labeling dependencies and noCo
 Task T002: "Bundle coco_labels.txt in app/src/main/assets/"
 
 # After MlCatDetector implementation (T005, T007), wire callers in parallel:
-Task T008: "Delegate OpenCvCatDetector to MlCatDetector in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/OpenCvCatDetector.kt"
-Task T010: "Wire MlCatDetector and DisposableEffect cleanup in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt"
+Task T008: "Delegate OpenCvCatDetector to MlCatDetector in app/src/main/java/com/zamanifar/meowout_robotj/vision/OpenCvCatDetector.kt"
+Task T010: "Wire MlCatDetector and DisposableEffect cleanup in app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt"
 ```
 
 ---

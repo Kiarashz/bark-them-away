@@ -13,7 +13,7 @@ Run all JVM unit tests and build the debug APK:
 ```
 
 ### Automated Test Coverage
-- **`HudStatusBannerFormatterTest`** (`app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/HudStatusBannerFormatterTest.kt`):
+- **`HudStatusBannerFormatterTest`** (`app/src/test/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatterTest.kt`):
   - Verifies priority precedence: `FAULT` > `WARNING` (`TRACKING_LOST`) > `INFO` (`alertMessage`) > `IDLE` (`"Ready"`).
   - Verifies tracking-lost countdown formatting (`"E-Stop in 2.4s"`), blank alert fallback to `IDLE`, and trimmed alert text.
 - **Existing Regression Suites**:

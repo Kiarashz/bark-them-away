@@ -13,7 +13,7 @@ Run all JVM unit tests and build the debug APK:
 ```
 
 ### Automated Test Coverage
-- **`ThermalStatusFormatterTest`** (`app/src/test/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalStatusFormatterTest.kt`):
+- **`ThermalStatusFormatterTest`** (`app/src/test/java/com/zamanifar/meowout_robotj/thermal/ThermalStatusFormatterTest.kt`):
   - Verifies `ThermalStatusFormatter.format(...)` maps levels `< 3` (`-1, 0, 1, 2`) to `"Thermal: OK"` (`isThrottled = false`) and levels `>= 3` (`3, 4, 5, 6`) to `"Thermal: Throttled"` (`isThrottled = true`).
   - Verifies consistent single-line format (no newline characters, concise length) and exact threshold parity with `ThermalAdaptationManager`.
 - **Regression Suites**:

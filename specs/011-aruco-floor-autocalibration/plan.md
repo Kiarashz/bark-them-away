@@ -54,7 +54,7 @@ specs/011-aruco-floor-autocalibration/
 ### Source Code (repository root)
 
 ```text
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/main/java/com/zamanifar/meowout_robotj/
 ├── domain/
 │   └── model/
 │       ├── CalibrationModels.kt                 # NEW: CalibrationMode, IntrinsicsSource, CameraIntrinsics,
@@ -92,7 +92,7 @@ app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
     │                                            #          captured sample markers (#1..#3), decoupled boundary labels
     └── TelemetryHudPanel.kt                     # UPDATED: boundary fault wording & calibration status cue
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/test/java/com/zamanifar/meowout_robotj/
 ├── homography/
 │   ├── ArUcoFloorCalibratorTest.kt              # NEW: synthetic oblique pinhole 1-spot & 3-spot accuracy tests
 │   ├── CalibrationSampleCollectorTest.kt        # NEW: burst averaging, jitter, timeout & distinct-spot tests

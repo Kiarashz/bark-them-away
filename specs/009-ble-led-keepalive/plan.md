@@ -55,7 +55,7 @@ specs/009-ble-led-keepalive/
 ### Source Code (repository root)
 
 ```text
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/main/java/com/zamanifar/meowout_robotj/
 ├── domain/
 │   └── model/
 │       └── LedColor.kt                     # [NEW] Apitor Robot J discrete LED colors + non-repeating visible picker
@@ -66,7 +66,7 @@ app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
     ├── BleKeepAliveScheduler.kt            # [NEW] Hardware-decoupled 60s periodic random-LED coroutine scheduler
     └── AndroidBleGattDriver.kt             # [MODIFY] Wire BleKeepAliveScheduler lifecycle, enqueueLedCommand(), handshake disconnect guard
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/test/java/com/zamanifar/meowout_robotj/
 └── ble/
     ├── BlePacketSerializerTest.kt          # [MODIFY] Add Apitor LED frame vector tests & LedColor visible/non-repeating tests
     ├── BleRateLimitedQueueTest.kt          # [MODIFY] Add idle LED dispatch, 20 Hz motor-first + non-starvation, E-Stop preemption, stop drain tests

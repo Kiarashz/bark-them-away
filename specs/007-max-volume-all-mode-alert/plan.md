@@ -62,7 +62,7 @@ app/src/main/assets/
     ├── vacuum-cleaner-1.mp3
     └── vacuum-cleaner-2.mp3
 
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/main/java/com/zamanifar/meowout_robotj/
 ├── audio/
 │   ├── AndroidRepellentSoundPlayer.kt
 │   └── RepellentSoundPlayer.kt
@@ -74,7 +74,7 @@ app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
 └── vision/
     └── CameraFrameAnalyzer.kt
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/test/java/com/zamanifar/meowout_robotj/
 └── ui/
     ├── ControllerViewModelCatAutoTargetTest.kt
     └── ControllerViewModelRepellentSoundTest.kt

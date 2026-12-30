@@ -44,7 +44,7 @@ Bytes:  0x55  0xAA  0x04  <idx>  <color>  0x00  0x00
 
 ## 2. Internal Kotlin Contracts
 
-### `BleTransportDriver` (`com.example.robotjcontrolerfixedcamera_as.ble`)
+### `BleTransportDriver` (`com.zamanifar.meowout_robotj.ble`)
 
 Existing contract preserved with one backward-compatible addition:
 
@@ -68,7 +68,7 @@ interface BleTransportDriver {
   - Stops `BleKeepAliveScheduler` immediately on `disconnect()`, `BluetoothProfile.STATE_DISCONNECTED`, and `closeGattInternal()` (FR-005).
   - Guarantees at most 1 active scheduler across arbitrary reconnect sequences (FR-006).
 
-### `BlePacketSerializer` (`com.example.robotjcontrolerfixedcamera_as.ble`)
+### `BlePacketSerializer` (`com.zamanifar.meowout_robotj.ble`)
 
 Added serialization API:
 
@@ -83,7 +83,7 @@ fun buildApitorLedFrame(
 ): ByteArray
 ```
 
-### `BleRateLimitedQueue` (`com.example.robotjcontrolerfixedcamera_as.ble`)
+### `BleRateLimitedQueue` (`com.zamanifar.meowout_robotj.ble`)
 
 Added enqueue API:
 
@@ -99,7 +99,7 @@ fun enqueueLedColor(color: LedColor)
    - During continuous motor streaming (e.g., 20 Hz navigation): piggybacks cleanly right after the current motor write (under `writeMutex`, when `!emergencyBurstActive`) so motor commands are never dropped or delayed and the once-per-minute LED heartbeat is never starved.
 4. **Stop (`stop`)**: Drains both motor and LED channels and cancels the consumer coroutine.
 
-### `BleKeepAliveScheduler` (`com.example.robotjcontrolerfixedcamera_as.ble`)
+### `BleKeepAliveScheduler` (`com.zamanifar.meowout_robotj.ble`)
 
 ```kotlin
 class BleKeepAliveScheduler(

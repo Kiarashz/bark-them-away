@@ -52,7 +52,7 @@ specs/012-consistent-thermal-badge/
 ### Source Code (repository root)
 
 ```text
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/main/java/com/zamanifar/meowout_robotj/
 ├── thermal/
 │   ├── ThermalAdaptationManager.kt          # UNCHANGED: preserves 960x720 / 15FPS / ROI mitigation
 │   └── ThermalStatusFormatter.kt            # NEW: ThermalBadgeState & pure-Kotlin format()
@@ -60,7 +60,7 @@ app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
     └── TelemetryHudPanel.kt                 # UPDATED: two-row full-width status header with fixed
                                              #          single-line Thermal badge (maxLines = 1, softWrap = false)
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/test/java/com/zamanifar/meowout_robotj/
 └── thermal/
     └── ThermalStatusFormatterTest.kt        # NEW: JVM unit tests covering normal/throttled levels & invariants
 ```

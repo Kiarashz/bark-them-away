@@ -67,7 +67,7 @@ app/
     │   │   ├── efficientdet_lite2.tflite                 # [DELETE] Retired 11.58 MB COCO model
     │   │   ├── coco_labels.txt                           # [DELETE] Unused COCO label map
     │   │   └── haarcascade_frontalcatface_extended.xml   # [DELETE] Unreferenced legacy Haar cascade
-    │   └── java/com/example/robotjcontrolerfixedcamera_as/
+    │   └── java/com/zamanifar/meowout_robotj/
     │       ├── domain/model/
     │       │   └── DetectedCat.kt                        # [MODIFY] Lower MIN_CAT_CONFIDENCE 0.60f -> 0.45f
     │       └── vision/
@@ -76,14 +76,14 @@ app/
     │           ├── MlCatDetector.kt                      # [MODIFY] Remove MediaPipe engine/imports; wire YoloTfliteCatInferenceEngine; update KDocs/logs
     │           ├── CameraFrameAnalyzer.kt                # [MODIFY] Update KDoc referencing MediaPipe EfficientDet-Lite2
     │           └── OpenCvCatDetector.kt                  # [MODIFY] Clean up KDoc referencing retired Haar cascade
-    ├── test/java/com/example/robotjcontrolerfixedcamera_as/vision/
+    ├── test/java/com/zamanifar/meowout_robotj/vision/
     │   ├── YoloCatOutputDecoderTest.kt                   # [NEW] Pure JVM tests for [1,5,N], [1,N,5], norm/px, threshold, NMS, malformed inputs
     │   └── MlCatDetectorTest.kt                          # [MODIFY] Update default 0.45f threshold assertions, custom threshold test & KDoc/test names
     └── androidTest/
         ├── assets/cat_test_fixtures/
         │   ├── positive/                                 # [NEW] Overhead cat fixture image(s) (test APK only)
         │   └── negative/                                 # [NEW] Overhead no-cat room fixture image(s) (test APK only)
-        └── java/com/example/robotjcontrolerfixedcamera_as/vision/
+        └── java/com/zamanifar/meowout_robotj/vision/
             └── YoloCatDetectorInstrumentedTest.kt        # [NEW] On-device LiteRT model loading + positive/negative/exclusion/close verification
 
 docs/

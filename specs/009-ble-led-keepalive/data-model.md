@@ -8,7 +8,7 @@
 
 ### 1. `LedColor` (Domain Model)
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.domain.model`  
+**Package**: `com.zamanifar.meowout_robotj.domain.model`  
 **Kind**: `enum class`
 
 Represents the discrete onboard LED color presets supported by the Apitor Robot J BLE protocol (`0x55 0xAA 0x04 <index> <color> 0x00 0x00`).
@@ -38,7 +38,7 @@ Represents the discrete onboard LED color presets supported by the Apitor Robot 
 
 ### 2. Apitor LED BLE Frame (Serialized Wire Payload)
 
-**Owner**: `BlePacketSerializer` (`com.example.robotjcontrolerfixedcamera_as.ble`)  
+**Owner**: `BlePacketSerializer` (`com.zamanifar.meowout_robotj.ble`)  
 **Kind**: 7-byte `ByteArray`
 
 | Byte Index | Constant / Field | Value | Description |
@@ -60,7 +60,7 @@ Represents the discrete onboard LED color presets supported by the Apitor Robot 
 
 ### 3. `BleKeepAliveScheduler` (BLE Transport State Holder)
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.ble`  
+**Package**: `com.zamanifar.meowout_robotj.ble`  
 **Kind**: Stateful coroutine scheduler (hardware-decoupled)
 
 | Field / State | Type | Initial Value | Description |
@@ -93,7 +93,7 @@ Represents the discrete onboard LED color presets supported by the Apitor Robot 
 
 ### 4. `BleRateLimitedQueue` Prioritized Command Slots
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.ble`
+**Package**: `com.zamanifar.meowout_robotj.ble`
 
 Extends the existing conflated motor queue with an isolated auxiliary LED slot and mutual-exclusion write serialization:
 

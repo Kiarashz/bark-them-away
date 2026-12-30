@@ -6,7 +6,7 @@
 
 ## 1. Pure-Kotlin Formatter Contract (`ThermalStatusFormatter`)
 
-Located at `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalStatusFormatter.kt`:
+Located at `app/src/main/java/com/zamanifar/meowout_robotj/thermal/ThermalStatusFormatter.kt`:
 
 ```kotlin
 data class ThermalBadgeState(
@@ -32,7 +32,7 @@ object ThermalStatusFormatter {
 
 ## 2. `TelemetryHudPanel` Two-Row Header Contract
 
-Located at `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`:
+Located at `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`:
 
 ### Row 1 — State & Thermal Status Badge
 - Container: `Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically)`

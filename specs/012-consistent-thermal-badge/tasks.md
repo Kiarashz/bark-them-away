@@ -21,8 +21,8 @@ description: "Actionable, dependency-ordered task list for Consistent Thermal St
 
 ## Path Conventions
 
-- Android main source: `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/`
-- JVM unit tests: `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- Android main source: `app/src/main/java/com/zamanifar/meowout_robotj/`
+- JVM unit tests: `app/src/test/java/com/zamanifar/meowout_robotj/`
 
 ---
 
@@ -40,7 +40,7 @@ description: "Actionable, dependency-ordered task list for Consistent Thermal St
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [X] T002 Create `ThermalStatusFormatter.kt` defining `ThermalBadgeState(label: String, isThrottled: Boolean)` and `ThermalStatusFormatter` (`SEVERE_THERMAL_THRESHOLD = 3`, `LABEL_OK = "Thermal: OK"`, `LABEL_THROTTLED = "Thermal: Throttled"`, mapping `< 3` to `"Thermal: OK"` with `isThrottled = false` and `>= 3` to `"Thermal: Throttled"` with `isThrottled = true`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalStatusFormatter.kt`
+- [X] T002 Create `ThermalStatusFormatter.kt` defining `ThermalBadgeState(label: String, isThrottled: Boolean)` and `ThermalStatusFormatter` (`SEVERE_THERMAL_THRESHOLD = 3`, `LABEL_OK = "Thermal: OK"`, `LABEL_THROTTLED = "Thermal: Throttled"`, mapping `< 3` to `"Thermal: OK"` with `isThrottled = false` and `>= 3` to `"Thermal: Throttled"` with `isThrottled = true`) in `app/src/main/java/com/zamanifar/meowout_robotj/thermal/ThermalStatusFormatter.kt`
 
 **Checkpoint**: Foundation ready — `ThermalStatusFormatter` compiles cleanly and decouples badge formatting from Android UI runtime
 
@@ -54,8 +54,8 @@ description: "Actionable, dependency-ordered task list for Consistent Thermal St
 
 ### Implementation for User Story 1
 
-- [X] T003 [US1] Refactor the status header in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt` into a two-row full-width layout separating Row 1 (`State` + fixed single-line thermal pill) from Row 2 (`BLE` + `Recalibrate Floor` / `Connect BLE` / `Cancel...` / `Disconnect` buttons) so control panel height remains invariant across thermal transitions
-- [X] T004 [US1] Enforce single-line constraints (`maxLines = 1`, `softWrap = false`, `TextOverflow.Ellipsis` on `Modifier.weight(1f)` `State:` and `BLE:` labels; `maxLines = 1`, `softWrap = false`, `TextOverflow.Clip` on the thermal pill) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt` so long system states (`READY_CALIBRATED`, `EMERGENCY_STOP`) never force vertical text stacking
+- [X] T003 [US1] Refactor the status header in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt` into a two-row full-width layout separating Row 1 (`State` + fixed single-line thermal pill) from Row 2 (`BLE` + `Recalibrate Floor` / `Connect BLE` / `Cancel...` / `Disconnect` buttons) so control panel height remains invariant across thermal transitions
+- [X] T004 [US1] Enforce single-line constraints (`maxLines = 1`, `softWrap = false`, `TextOverflow.Ellipsis` on `Modifier.weight(1f)` `State:` and `BLE:` labels; `maxLines = 1`, `softWrap = false`, `TextOverflow.Clip` on the thermal pill) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt` so long system states (`READY_CALIBRATED`, `EMERGENCY_STOP`) never force vertical text stacking
 
 **Checkpoint**: User Story 1 (MVP) is complete — changing thermal state produces zero vertical reflow and zero camera pane compression.
 
@@ -69,8 +69,8 @@ description: "Actionable, dependency-ordered task list for Consistent Thermal St
 
 ### Implementation & Tests for User Story 2
 
-- [X] T005 [US2] Wire `ThermalStatusFormatter.format(telemetry.thermalStatusLevel)` into the Row 1 thermal pill in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt` using consistent `11.sp`, `FontWeight.SemiBold`, `horizontal = 8.dp, vertical = 2.dp` padding, `RoundedCornerShape(6.dp)`, green colors (`Color(0xFF81C784)` on `Color(0x224CAF50)`) when `!isThrottled`, and warning colors (`Color(0xFFFF7043)` on `Color(0x44FF5722)`) when `isThrottled`
-- [X] T006 [P] [US2] Create JVM unit test suite `ThermalStatusFormatterTest` verifying `"Thermal: OK"` for levels `-1, 0, 1, 2`, `"Thermal: Throttled"` for levels `3, 4, 5, 6`, consistent `"Thermal: "` prefix, zero newline characters, and threshold parity (`SEVERE_THERMAL_THRESHOLD == PowerManager.THERMAL_STATUS_SEVERE`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalStatusFormatterTest.kt`
+- [X] T005 [US2] Wire `ThermalStatusFormatter.format(telemetry.thermalStatusLevel)` into the Row 1 thermal pill in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt` using consistent `11.sp`, `FontWeight.SemiBold`, `horizontal = 8.dp, vertical = 2.dp` padding, `RoundedCornerShape(6.dp)`, green colors (`Color(0xFF81C784)` on `Color(0x224CAF50)`) when `!isThrottled`, and warning colors (`Color(0xFFFF7043)` on `Color(0x44FF5722)`) when `isThrottled`
+- [X] T006 [P] [US2] Create JVM unit test suite `ThermalStatusFormatterTest` verifying `"Thermal: OK"` for levels `-1, 0, 1, 2`, `"Thermal: Throttled"` for levels `3, 4, 5, 6`, consistent `"Thermal: "` prefix, zero newline characters, and threshold parity (`SEVERE_THERMAL_THRESHOLD == PowerManager.THERMAL_STATUS_SEVERE`) in `app/src/test/java/com/zamanifar/meowout_robotj/thermal/ThermalStatusFormatterTest.kt`
 
 **Checkpoint**: User Stories 1 and 2 both pass — consistent single-line formatting and invariant portrait layout are verified.
 
@@ -84,7 +84,7 @@ description: "Actionable, dependency-ordered task list for Consistent Thermal St
 
 ### Verification for User Story 3
 
-- [X] T007 [US3] Verify `ThermalAdaptationManager` (`960×720`, `15 FPS`, ROI crop at `>= PowerManager.THERMAL_STATUS_SEVERE`) and `ThermalAdaptationManagerTest` remain untouched and pass cleanly alongside the new badge formatter in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManagerTest.kt`
+- [X] T007 [US3] Verify `ThermalAdaptationManager` (`960×720`, `15 FPS`, ROI crop at `>= PowerManager.THERMAL_STATUS_SEVERE`) and `ThermalAdaptationManagerTest` remain untouched and pass cleanly alongside the new badge formatter in `app/src/test/java/com/zamanifar/meowout_robotj/thermal/ThermalAdaptationManagerTest.kt`
 
 **Checkpoint**: All three user stories (`US1`–`US3`) are verified with zero regression in thermal safety mitigation.
 

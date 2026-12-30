@@ -57,7 +57,7 @@ app/
     ├── main/
     │   ├── assets/
     │   │   └── coco_labels.txt
-    │   └── java/com/example/robotjcontrolerfixedcamera_as/
+    │   └── java/com/zamanifar/meowout_robotj/
     │       ├── domain/model/
     │       │   └── DetectedCat.kt
     │       ├── ui/
@@ -69,7 +69,7 @@ app/
     │           ├── MlCatDetector.kt
     │           └── OpenCvCatDetector.kt
     └── test/
-        └── java/com/example/robotjcontrolerfixedcamera_as/
+        └── java/com/zamanifar/meowout_robotj/
             ├── ui/
             │   ├── ControllerViewModelCatAutoTargetTest.kt
             │   └── ControllerViewModelRepellentSoundTest.kt
@@ -77,7 +77,7 @@ app/
                 └── MlCatDetectorTest.kt
 ```
 
-**Structure Decision**: Keep the single-module Android architecture under `app/`. Implement `MlCatDetector` (with `CatInferenceEngine` and `MlKitOnDeviceCatInferenceEngine`) in `vision/MlCatDetector.kt`, update `OpenCvCatDetector` and `ControllerScreen` to use the ML detector, and add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetectorTest.kt`.
+**Structure Decision**: Keep the single-module Android architecture under `app/`. Implement `MlCatDetector` (with `CatInferenceEngine` and `MlKitOnDeviceCatInferenceEngine`) in `vision/MlCatDetector.kt`, update `OpenCvCatDetector` and `ControllerScreen` to use the ML detector, and add unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/vision/MlCatDetectorTest.kt`.
 
 ## Complexity Tracking
 

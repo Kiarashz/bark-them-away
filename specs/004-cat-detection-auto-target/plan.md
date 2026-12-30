@@ -55,7 +55,7 @@ specs/004-cat-detection-auto-target/
 app/src/main/assets/
 └── haarcascade_frontalcatface_extended.xml
 
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/main/java/com/zamanifar/meowout_robotj/
 ├── domain/
 │   └── model/
 │       ├── DetectedCat.kt
@@ -72,7 +72,7 @@ app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
     ├── ControllerViewModel.kt
     └── TelemetryHudPanel.kt
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/test/java/com/zamanifar/meowout_robotj/
 └── ui/
     └── ControllerViewModelCatAutoTargetTest.kt
 ```

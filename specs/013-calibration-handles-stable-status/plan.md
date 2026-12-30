@@ -52,14 +52,14 @@ specs/013-calibration-handles-stable-status/
 ### Source Code (repository root)
 
 ```text
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/
+app/src/main/java/com/zamanifar/meowout_robotj/ui/
 ├── HudStatusBannerFormatter.kt                  # NEW: HudStatusSeverity, HudStatusBannerState, resolve()
 ├── ControllerScreen.kt                          # UPDATED: dock CalibrationOverlayBar below camera Box;
 │                                                #          2-line fixed calibration status text
 └── TelemetryHudPanel.kt                         # UPDATED: permanent 38.dp fixed-height bottom status slot
                                                  #          + 1-line modeSubtext constraint
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/
+app/src/test/java/com/zamanifar/meowout_robotj/ui/
 └── HudStatusBannerFormatterTest.kt              # NEW: JVM unit tests for priority & countdown formatting
 ```
 

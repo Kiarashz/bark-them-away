@@ -35,8 +35,8 @@ description: "Task list for Maximum Volume Repellent Sound Playback Across Both 
 
 **⚠️ CRITICAL**: Must be complete before user story implementation begins
 
-- [X] T002 [P] Extend `RepellentSoundPlayer` interface and `NoOpRepellentSoundPlayer` with `fun setVolumeToMax()` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/audio/RepellentSoundPlayer.kt`
-- [X] T003 [P] Enable `isCatDetectionEnabled: Boolean = true` by default in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`
+- [X] T002 [P] Extend `RepellentSoundPlayer` interface and `NoOpRepellentSoundPlayer` with `fun setVolumeToMax()` in `app/src/main/java/com/zamanifar/meowout_robotj/audio/RepellentSoundPlayer.kt`
+- [X] T003 [P] Enable `isCatDetectionEnabled: Boolean = true` by default in `app/src/main/java/com/zamanifar/meowout_robotj/vision/CameraFrameAnalyzer.kt`
 
 **Checkpoint**: Foundational audio contract and vision analyzer ready
 
@@ -52,12 +52,12 @@ description: "Task list for Maximum Volume Repellent Sound Playback Across Both 
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T004 [P] [US1] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelRepellentSoundTest.kt` verifying `RepellentSoundPlayer.setVolumeToMax()` is invoked (`volumePercent == 100`) upon every cat sighting and across consecutive random `.mp3` track completions
+- [X] T004 [P] [US1] Add unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelRepellentSoundTest.kt` verifying `RepellentSoundPlayer.setVolumeToMax()` is invoked (`volumePercent == 100`) upon every cat sighting and across consecutive random `.mp3` track completions
 
 ### Implementation for User Story 1
 
-- [X] T005 [P] [US1] Implement `setVolumeToMax()` in `AndroidRepellentSoundPlayer` to unmute `AudioManager.STREAM_MUSIC` (`AudioManager.ADJUST_UNMUTE`), unconditionally set `AudioManager.STREAM_MUSIC` volume to `getStreamMaxVolume(AudioManager.STREAM_MUSIC)` (100%), request transient audio focus, and set `MediaPlayer` volume to `(1.0f, 1.0f)` on every `playTrack` call in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/audio/AndroidRepellentSoundPlayer.kt`
-- [X] T006 [US1] Update `onCatSightingForRepellentAudio()` and `startNextRandomRepellentTrack()` in `ControllerViewModel` to call `repellentSoundPlayer.setVolumeToMax()` on every cat sighting and track start in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T005 [P] [US1] Implement `setVolumeToMax()` in `AndroidRepellentSoundPlayer` to unmute `AudioManager.STREAM_MUSIC` (`AudioManager.ADJUST_UNMUTE`), unconditionally set `AudioManager.STREAM_MUSIC` volume to `getStreamMaxVolume(AudioManager.STREAM_MUSIC)` (100%), request transient audio focus, and set `MediaPlayer` volume to `(1.0f, 1.0f)` on every `playTrack` call in `app/src/main/java/com/zamanifar/meowout_robotj/audio/AndroidRepellentSoundPlayer.kt`
+- [X] T006 [US1] Update `onCatSightingForRepellentAudio()` and `startNextRandomRepellentTrack()` in `ControllerViewModel` to call `repellentSoundPlayer.setVolumeToMax()` on every cat sighting and track start in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
 
 **Checkpoint**: User Story 1 (100% volume enforcement on cat detection) is complete and independently testable
 
@@ -71,15 +71,15 @@ description: "Task list for Maximum Volume Repellent Sound Playback Across Both 
 
 ### Tests for User Story 2 ⚠️
 
-- [X] T007 [P] [US2] Update and expand unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelRepellentSoundTest.kt` to verify that detecting a cat in `PointBTargetingMode.MANUAL` immediately sets volume to 100% and plays a random `.mp3` track (with continuous track chaining and 15-second holdover), and that switching between `MANUAL` and `AUTO_CAT_DETECTION` modes does NOT stop active repellent sound playback (while `EmergencyStopClicked`, `ToggleRecalibrateClicked`, and `onActivityPaused()` still stop playback immediately)
-- [X] T008 [P] [US2] Update unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt` to verify that in `PointBTargetingMode.MANUAL`, detecting a cat triggers repellent sound playback and updates `detectedCat` telemetry without setting `Point B` or moving the robot, while user screen taps inside the calibrated floor quad (`ScreenTappedForWaypoint`) exclusively set `Point B` and drive the robot
+- [X] T007 [P] [US2] Update and expand unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelRepellentSoundTest.kt` to verify that detecting a cat in `PointBTargetingMode.MANUAL` immediately sets volume to 100% and plays a random `.mp3` track (with continuous track chaining and 15-second holdover), and that switching between `MANUAL` and `AUTO_CAT_DETECTION` modes does NOT stop active repellent sound playback (while `EmergencyStopClicked`, `ToggleRecalibrateClicked`, and `onActivityPaused()` still stop playback immediately)
+- [X] T008 [P] [US2] Update unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelCatAutoTargetTest.kt` to verify that in `PointBTargetingMode.MANUAL`, detecting a cat triggers repellent sound playback and updates `detectedCat` telemetry without setting `Point B` or moving the robot, while user screen taps inside the calibrated floor quad (`ScreenTappedForWaypoint`) exclusively set `Point B` and drive the robot
 
 ### Implementation for User Story 2
 
-- [X] T009 [P] [US2] Update `LaunchedEffect` in `ControllerScreen` to set `frameAnalyzer.isCatDetectionEnabled = !telemetry.isRecalibrating` so cat detection runs in both `MANUAL` and `AUTO_CAT_DETECTION` modes in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
-- [X] T010 [US2] Update `onCatDetectionProcessed`, `onRepellentTrackCompleted`, `handleTargetingModeChanged`, and `handleConnectBle` in `ControllerViewModel` so that: (a) cat detection triggers 100%-volume random `.mp3` playback and 15-second holdover in both `MANUAL` and `AUTO_CAT_DETECTION` modes; (b) in `MANUAL` mode, cat detection updates `detectedCat` but never sets `Point B` or starts robot movement; and (c) switching between `MANUAL` and `AUTO_CAT_DETECTION` modes preserves active repellent sound playback while stopping autonomous cat-pursuit navigation when entering `MANUAL` mode in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [X] T011 [P] [US2] Update `CameraOverlayCanvas` to render the detected cat bounding box, ground contact anchor, and `"CAT"` label whenever `detectedCat != null && !isRecalibrating` across both `MANUAL` and `AUTO_CAT_DETECTION` modes in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
-- [X] T012 [P] [US2] Update `TelemetryHudPanel` to display the active repellent sound status (`🔊 <activeRepellentTrack>` and `(15s holdover)`) and detected cat status in both `MANUAL` and `AUTO_CAT_DETECTION` modes in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T009 [P] [US2] Update `LaunchedEffect` in `ControllerScreen` to set `frameAnalyzer.isCatDetectionEnabled = !telemetry.isRecalibrating` so cat detection runs in both `MANUAL` and `AUTO_CAT_DETECTION` modes in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
+- [X] T010 [US2] Update `onCatDetectionProcessed`, `onRepellentTrackCompleted`, `handleTargetingModeChanged`, and `handleConnectBle` in `ControllerViewModel` so that: (a) cat detection triggers 100%-volume random `.mp3` playback and 15-second holdover in both `MANUAL` and `AUTO_CAT_DETECTION` modes; (b) in `MANUAL` mode, cat detection updates `detectedCat` but never sets `Point B` or starts robot movement; and (c) switching between `MANUAL` and `AUTO_CAT_DETECTION` modes preserves active repellent sound playback while stopping autonomous cat-pursuit navigation when entering `MANUAL` mode in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
+- [X] T011 [P] [US2] Update `CameraOverlayCanvas` to render the detected cat bounding box, ground contact anchor, and `"CAT"` label whenever `detectedCat != null && !isRecalibrating` across both `MANUAL` and `AUTO_CAT_DETECTION` modes in `app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt`
+- [X] T012 [P] [US2] Update `TelemetryHudPanel` to display the active repellent sound status (`🔊 <activeRepellentTrack>` and `(15s holdover)`) and detected cat status in both `MANUAL` and `AUTO_CAT_DETECTION` modes in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: User Stories 1 and 2 are complete — both Manual and Auto modes play 100%-volume random `.mp3` alerts on cat detection, and Manual mode moves the robot strictly via user taps inside the calibrated area
 
@@ -93,7 +93,7 @@ description: "Task list for Maximum Volume Repellent Sound Playback Across Both 
 
 ### Tests for User Story 3 ⚠️
 
-- [X] T013 [P] [US3] Add a combined test in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt` verifying that in `AUTO_CAT_DETECTION` mode, detecting a cat inside the calibrated floor area simultaneously enforces 100% volume, plays a random `.mp3` track (`isRepellentSoundPlaying == true`), sets `Point B` to the cat's floor coordinates, and starts robot navigation (`SystemState.NAVIGATING`), while switching back to `MANUAL` mode halts robot pursuit (`SystemState.READY_CALIBRATED`, `pointBMeters == null`) without stopping the repellent alert sound
+- [X] T013 [P] [US3] Add a combined test in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelCatAutoTargetTest.kt` verifying that in `AUTO_CAT_DETECTION` mode, detecting a cat inside the calibrated floor area simultaneously enforces 100% volume, plays a random `.mp3` track (`isRepellentSoundPlaying == true`), sets `Point B` to the cat's floor coordinates, and starts robot navigation (`SystemState.NAVIGATING`), while switching back to `MANUAL` mode halts robot pursuit (`SystemState.READY_CALIBRATED`, `pointBMeters == null`) without stopping the repellent alert sound
 
 **Checkpoint**: All 3 User Stories are complete and verified
 
@@ -103,7 +103,7 @@ description: "Task list for Maximum Volume Repellent Sound Playback Across Both 
 
 **Purpose**: Full JVM unit test suite execution and debug APK build verification
 
-- [X] T014 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest --no-daemon`) and verify all tests pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T014 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest --no-daemon`) and verify all tests pass in `app/src/test/java/com/zamanifar/meowout_robotj/`
 - [X] T015 Assemble debug APK (`.\gradlew.bat assembleDebug --no-daemon`) to verify clean compilation and packaging per `specs/007-max-volume-all-mode-alert/quickstart.md`
 
 ---
@@ -131,9 +131,9 @@ description: "Task list for Maximum Volume Repellent Sound Playback Across Both 
 
 ```bash
 # Update UI components in parallel across separate files:
-Task T009: "Enable cat detection in both Manual and Auto modes in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt"
-Task T011: "Render cat bounding box in both Manual and Auto modes in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt"
-Task T012: "Display active repellent sound track in both Manual and Auto modes in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt"
+Task T009: "Enable cat detection in both Manual and Auto modes in app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt"
+Task T011: "Render cat bounding box in both Manual and Auto modes in app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt"
+Task T012: "Display active repellent sound track in both Manual and Auto modes in app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt"
 ```
 
 ---

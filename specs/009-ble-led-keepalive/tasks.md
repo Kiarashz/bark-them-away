@@ -19,7 +19,7 @@
 
 **Purpose**: Verify baseline project build and existing BLE unit tests before introducing keep-alive changes.
 
-- [X] T001 Verify baseline BLE unit tests pass (`.\gradlew.bat :app:testDebugUnitTest --tests "com.example.robotjcontrolerfixedcamera_as.ble.*"`) across `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializerTest.kt` and `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
+- [X] T001 Verify baseline BLE unit tests pass (`.\gradlew.bat :app:testDebugUnitTest --tests "com.zamanifar.meowout_robotj.ble.*"`) across `app/src/test/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializerTest.kt` and `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueueTest.kt`
 
 ---
 
@@ -29,10 +29,10 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [X] T002 Create `LedColor` enum with exact Apitor protocol codes (`OFF=0x00`, `RED=0x01`, `ORANGE=0x02`, `YELLOW=0x03`, `GREEN=0x04`, `CYAN=0x05`, `BLUE=0x06`, `PURPLE=0x07`, `WHITE=0x0A`), `VISIBLE_COLORS: List<LedColor>` excluding `OFF`, and O(1) `pickNextRandomVisibleColor(previousColor: LedColor? = null, random: Random = Random.Default): LedColor` guaranteeing non-`OFF` and non-repeating consecutive selection in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/LedColor.kt`
-- [X] T003 [P] Add Apitor Robot J LED protocol constants (`APITOR_CMD_LED = 0x04`, `APITOR_LED_INDEX_ALL = 0x04`, `APITOR_LED_FRAME_LENGTH_BYTES = 7`) and `buildApitorLedFrame(color: LedColor, ledIndex: Byte = APITOR_LED_INDEX_ALL): ByteArray` returning `[0x55, 0xAA, 0x04, ledIndex, color.protocolCode, 0x00, 0x00]` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializer.kt` (depends on T002)
-- [X] T004 [P] Add backward-compatible default no-op `fun enqueueLedCommand(color: LedColor) {}` to `BleTransportDriver` interface in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleTransportDriver.kt` (depends on T002)
-- [X] T005 Add deterministic unit tests for all 9 `LedColor` 7-byte reference vectors (`55 AA 04 04 <color> 00 00`), `BlePacketSerializer.isValidFrame(ledFrame) == false` separation from 5-byte motor frames, and `LedColor.pickNextRandomVisibleColor` excluding `OFF` with 0 back-to-back repeats across 1,000 seeded draws in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializerTest.kt` (depends on T003)
+- [X] T002 Create `LedColor` enum with exact Apitor protocol codes (`OFF=0x00`, `RED=0x01`, `ORANGE=0x02`, `YELLOW=0x03`, `GREEN=0x04`, `CYAN=0x05`, `BLUE=0x06`, `PURPLE=0x07`, `WHITE=0x0A`), `VISIBLE_COLORS: List<LedColor>` excluding `OFF`, and O(1) `pickNextRandomVisibleColor(previousColor: LedColor? = null, random: Random = Random.Default): LedColor` guaranteeing non-`OFF` and non-repeating consecutive selection in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/LedColor.kt`
+- [X] T003 [P] Add Apitor Robot J LED protocol constants (`APITOR_CMD_LED = 0x04`, `APITOR_LED_INDEX_ALL = 0x04`, `APITOR_LED_FRAME_LENGTH_BYTES = 7`) and `buildApitorLedFrame(color: LedColor, ledIndex: Byte = APITOR_LED_INDEX_ALL): ByteArray` returning `[0x55, 0xAA, 0x04, ledIndex, color.protocolCode, 0x00, 0x00]` in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializer.kt` (depends on T002)
+- [X] T004 [P] Add backward-compatible default no-op `fun enqueueLedCommand(color: LedColor) {}` to `BleTransportDriver` interface in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleTransportDriver.kt` (depends on T002)
+- [X] T005 Add deterministic unit tests for all 9 `LedColor` 7-byte reference vectors (`55 AA 04 04 <color> 00 00`), `BlePacketSerializer.isValidFrame(ledFrame) == false` separation from 5-byte motor frames, and `LedColor.pickNextRandomVisibleColor` excluding `OFF` with 0 back-to-back repeats across 1,000 seeded draws in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializerTest.kt` (depends on T003)
 
 **Checkpoint**: Foundation ready — `LedColor`, Apitor LED wire serialization, and `BleTransportDriver` contract are implemented and unit-tested. User story phases can proceed.
 
@@ -48,14 +48,14 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementing T008–T010.**
 
-- [X] T006 [P] [US1] Create virtual-time unit tests for `BleKeepAliveScheduler` verifying `DEFAULT_INTERVAL_MS = 60_000L`, `require(intervalMs > 0L)`, first tick at 60,000 ms, 30 consecutive ticks over 30 simulated minutes (`1,800,000 ms`) with 0 `OFF` selections and 0 back-to-back repeats, and graceful continuation after a transient exception in `onKeepAliveTick` in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleKeepAliveSchedulerTest.kt`
-- [X] T007 [P] [US1] Add unit test verifying `BleRateLimitedQueue.enqueueLedColor(color)` dispatches exact 7-byte Apitor LED frames (`55 AA 04 04 <color> 00 00`) immediately while idle without emitting any motor frames in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
+- [X] T006 [P] [US1] Create virtual-time unit tests for `BleKeepAliveScheduler` verifying `DEFAULT_INTERVAL_MS = 60_000L`, `require(intervalMs > 0L)`, first tick at 60,000 ms, 30 consecutive ticks over 30 simulated minutes (`1,800,000 ms`) with 0 `OFF` selections and 0 back-to-back repeats, and graceful continuation after a transient exception in `onKeepAliveTick` in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleKeepAliveSchedulerTest.kt`
+- [X] T007 [P] [US1] Add unit test verifying `BleRateLimitedQueue.enqueueLedColor(color)` dispatches exact 7-byte Apitor LED frames (`55 AA 04 04 <color> 00 00`) immediately while idle without emitting any motor frames in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueueTest.kt`
 
 ### Implementation for User Story 1
 
-- [X] T008 [P] [US1] Implement hardware-decoupled `BleKeepAliveScheduler(scope, intervalMs = DEFAULT_INTERVAL_MS, random = Random.Default, onKeepAliveTick)` enforcing `require(intervalMs > 0L)`, `DEFAULT_INTERVAL_MS = 60_000L`, `isRunning`, `lastColor`, `start()`, `stop()`, non-repeating visible color selection via `LedColor.pickNextRandomVisibleColor`, and `runCatching` resilience on transient tick exceptions in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleKeepAliveScheduler.kt`
-- [X] T009 [P] [US1] Add isolated `ledChannel = Channel<LedColor>(Channel.CONFLATED)` and `enqueueLedColor(color: LedColor)` dispatching `BlePacketSerializer.buildApitorLedFrame(color)` via `packetSender` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt`
-- [X] T010 [US1] Instantiate `BleKeepAliveScheduler` on `bleScope`, implement `override fun enqueueLedCommand(color: LedColor)` (guarded by `_connectionState.value.isConnected`), start `keepAliveScheduler.start()` upon post-auth GATT readiness (`isConnected = true`), and update `dispatchMotorPayloadToHardware` documentation/naming to reflect verbatim 7-byte LED frame dispatch in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/AndroidBleGattDriver.kt` (depends on T008, T009)
+- [X] T008 [P] [US1] Implement hardware-decoupled `BleKeepAliveScheduler(scope, intervalMs = DEFAULT_INTERVAL_MS, random = Random.Default, onKeepAliveTick)` enforcing `require(intervalMs > 0L)`, `DEFAULT_INTERVAL_MS = 60_000L`, `isRunning`, `lastColor`, `start()`, `stop()`, non-repeating visible color selection via `LedColor.pickNextRandomVisibleColor`, and `runCatching` resilience on transient tick exceptions in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleKeepAliveScheduler.kt`
+- [X] T009 [P] [US1] Add isolated `ledChannel = Channel<LedColor>(Channel.CONFLATED)` and `enqueueLedColor(color: LedColor)` dispatching `BlePacketSerializer.buildApitorLedFrame(color)` via `packetSender` in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueue.kt`
+- [X] T010 [US1] Instantiate `BleKeepAliveScheduler` on `bleScope`, implement `override fun enqueueLedCommand(color: LedColor)` (guarded by `_connectionState.value.isConnected`), start `keepAliveScheduler.start()` upon post-auth GATT readiness (`isConnected = true`), and update `dispatchMotorPayloadToHardware` documentation/naming to reflect verbatim 7-byte LED frame dispatch in `app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt` (depends on T008, T009)
 
 **Checkpoint**: User Story 1 (MVP) is complete and independently testable — connected idle robots receive a random visible LED keep-alive command every 60 seconds with 0 motor commands.
 
@@ -69,13 +69,13 @@
 
 ### Tests for User Story 2 ⚠️
 
-- [X] T011 [P] [US2] Add lifecycle unit tests verifying 0 ticks before `start()`, immediate halt and `lastColor == null` on `stop()`, idempotent `start()` while already running (no duplicate timers), and strictly 1 tick per 60,000 ms across 5 consecutive `start()`/`stop()` reconnect cycles in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleKeepAliveSchedulerTest.kt`
-- [X] T012 [P] [US2] Add unit test verifying `BleRateLimitedQueue.stop()` drains any pending queued `LedColor` so restarting the queue emits 0 stale LED frames in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
+- [X] T011 [P] [US2] Add lifecycle unit tests verifying 0 ticks before `start()`, immediate halt and `lastColor == null` on `stop()`, idempotent `start()` while already running (no duplicate timers), and strictly 1 tick per 60,000 ms across 5 consecutive `start()`/`stop()` reconnect cycles in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleKeepAliveSchedulerTest.kt`
+- [X] T012 [P] [US2] Add unit test verifying `BleRateLimitedQueue.stop()` drains any pending queued `LedColor` so restarting the queue emits 0 stale LED frames in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueueTest.kt`
 
 ### Implementation for User Story 2
 
-- [X] T013 [P] [US2] Update `BleRateLimitedQueue.stop()` to drain both `commandChannel.tryReceive()` and `ledChannel.tryReceive()` before cancelling `consumerJob` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt`
-- [X] T014 [US2] Guard post-handshake activation in `onServicesDiscovered` against mid-handshake disconnect/replacement (`if (userInitiatedDisconnect || activeGatt !== gatt || motorCharacteristic == null) return@launch`) and call `keepAliveScheduler.stop()` in `disconnect()`, `BluetoothProfile.STATE_DISCONNECTED`, and `closeGattInternal()` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/AndroidBleGattDriver.kt` (depends on T010)
+- [X] T013 [P] [US2] Update `BleRateLimitedQueue.stop()` to drain both `commandChannel.tryReceive()` and `ledChannel.tryReceive()` before cancelling `consumerJob` in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueue.kt`
+- [X] T014 [US2] Guard post-handshake activation in `onServicesDiscovered` against mid-handshake disconnect/replacement (`if (userInitiatedDisconnect || activeGatt !== gatt || motorCharacteristic == null) return@launch`) and call `keepAliveScheduler.stop()` in `disconnect()`, `BluetoothProfile.STATE_DISCONNECTED`, and `closeGattInternal()` in `app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt` (depends on T010)
 
 **Checkpoint**: User Story 2 is complete and independently testable — keep-alive starts only on active post-auth links, stops immediately on any disconnect or app teardown, and never duplicates timers across reconnects.
 
@@ -89,11 +89,11 @@
 
 ### Tests for User Story 3 ⚠️
 
-- [X] T015 [US3] Add concurrency and priority unit tests verifying (a) motor commands always dispatch ahead of a waiting LED frame during continuous 20 Hz streaming while the pending LED frame still dispatches without starvation, (b) `triggerEmergencyStopBurst()` immediately drains pending motor and LED slots and sends 3× `[0, 0]` stop frames with 0 concurrent `packetSender` overlap, and (c) LED frames enqueued after Emergency Stop burst completes still dispatch cleanly without emitting motor movement frames in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
+- [X] T015 [US3] Add concurrency and priority unit tests verifying (a) motor commands always dispatch ahead of a waiting LED frame during continuous 20 Hz streaming while the pending LED frame still dispatches without starvation, (b) `triggerEmergencyStopBurst()` immediately drains pending motor and LED slots and sends 3× `[0, 0]` stop frames with 0 concurrent `packetSender` overlap, and (c) LED frames enqueued after Emergency Stop burst completes still dispatch cleanly without emitting motor movement frames in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueueTest.kt`
 
 ### Implementation for User Story 3
 
-- [X] T016 [US3] Implement `Mutex` write serialization (`writeMutex.withLock`), `@Volatile emergencyBurstActive` preemption guard, motor-biased `kotlinx.coroutines.selects.select` with single non-starving piggyback LED dispatch after motor writes, and Emergency Stop draining of both `commandChannel` and `ledChannel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt` (depends on T013, T015)
+- [X] T016 [US3] Implement `Mutex` write serialization (`writeMutex.withLock`), `@Volatile emergencyBurstActive` preemption guard, motor-biased `kotlinx.coroutines.selects.select` with single non-starving piggyback LED dispatch after motor writes, and Emergency Stop draining of both `commandChannel` and `ledChannel` in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueue.kt` (depends on T013, T015)
 
 **Checkpoint**: User Story 3 is complete and independently testable — Emergency Stop and real-time 20 Hz motor navigation always take strict priority with serialized single-in-flight GATT writes.
 
@@ -104,7 +104,7 @@
 **Purpose**: Full-project regression verification, debug APK build check, and Constitution Quality Gate audit.
 
 - [X] T017 Run full JVM unit test suite (`.\gradlew.bat :app:testDebugUnitTest`) to verify 100% pass rate across new BLE tests and all existing control, homography, vision, thermal, and `ControllerViewModel` test suites per `specs/009-ble-led-keepalive/quickstart.md`
-- [X] T018 Run debug APK build (`.\gradlew.bat :app:assembleDebug`) and audit coroutine/GATT lifecycle cleanup in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/AndroidBleGattDriver.kt`, `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleKeepAliveScheduler.kt`, and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt` against Constitution Quality Gate #2
+- [X] T018 Run debug APK build (`.\gradlew.bat :app:assembleDebug`) and audit coroutine/GATT lifecycle cleanup in `app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt`, `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleKeepAliveScheduler.kt`, and `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueue.kt` against Constitution Quality Gate #2
 
 ---
 

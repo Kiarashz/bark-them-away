@@ -35,7 +35,7 @@
 
 ### 3. Pure-Kotlin Presentation Formatter (`ThermalStatusFormatter`)
 
-- **Decision**: Extract `ThermalBadgeState(label: String, isThrottled: Boolean)` and `ThermalStatusFormatter.format(thermalStatusLevel: Int)` into `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalStatusFormatter.kt` using `SEVERE_THERMAL_THRESHOLD = PowerManager.THERMAL_STATUS_SEVERE` (`3`), so formatting logic is 100% deterministic and unit-tested on the JVM without Android Compose UI or `PowerManager` mocks.
+- **Decision**: Extract `ThermalBadgeState(label: String, isThrottled: Boolean)` and `ThermalStatusFormatter.format(thermalStatusLevel: Int)` into `app/src/main/java/com/zamanifar/meowout_robotj/thermal/ThermalStatusFormatter.kt` using `SEVERE_THERMAL_THRESHOLD = PowerManager.THERMAL_STATUS_SEVERE` (`3`), so formatting logic is 100% deterministic and unit-tested on the JVM without Android Compose UI or `PowerManager` mocks.
 - **Rationale**:
   - Complies directly with Constitution Principle V (Verification-First & Hardware-Decoupled Testability) and keeps `TelemetryHudPanel` declarative and clean.
   - Note: In Android JVM unit tests (`android.os.PowerManager.THERMAL_STATUS_SEVERE` is an `Int` compile-time constant `3` in Android SDK stubs), referencing `3` (matching `PowerManager.THERMAL_STATUS_SEVERE`) guarantees zero runtime Android stub issues on plain JVM tests.

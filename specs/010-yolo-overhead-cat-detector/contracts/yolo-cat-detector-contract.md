@@ -22,7 +22,7 @@
 
 ## 2. Internal Kotlin API Contracts
 
-### `CatInferenceEngine` (`com.example.robotjcontrolerfixedcamera_as.vision`)
+### `CatInferenceEngine` (`com.zamanifar.meowout_robotj.vision`)
 
 Preserved without breaking changes:
 
@@ -49,7 +49,7 @@ fun interface CatInferenceEngine : Closeable {
 }
 ```
 
-### `YoloCatOutputDecoder` (`com.example.robotjcontrolerfixedcamera_as.vision`)
+### `YoloCatOutputDecoder` (`com.zamanifar.meowout_robotj.vision`)
 
 Pure-Kotlin (zero Android/LiteRT imports) decoding & preprocessing contract:
 
@@ -100,7 +100,7 @@ internal object YoloCatOutputDecoder {
   - Clamps all corners to `[0.0f, 1.0f]` and labels every candidate `MlCatDetector.CAT_CATEGORY_NAME` (`"cat"`).
   - Applies greedy NMS (`iou >= nmsIouThreshold` suppressed) sorted descending by confidence and capped at `maxResults` (`5`).
 
-### `YoloTfliteCatInferenceEngine` (`com.example.robotjcontrolerfixedcamera_as.vision`)
+### `YoloTfliteCatInferenceEngine` (`com.zamanifar.meowout_robotj.vision`)
 
 ```kotlin
 internal class YoloTfliteCatInferenceEngine(

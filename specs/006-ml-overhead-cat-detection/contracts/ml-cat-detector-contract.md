@@ -6,10 +6,10 @@
 ## 1. Preserved `CatDetector` Functional Interface (`vision/CatDetector.kt`)
 
 ```kotlin
-package com.example.robotjcontrolerfixedcamera_as.vision
+package com.zamanifar.meowout_robotj.vision
 
-import com.example.robotjcontrolerfixedcamera_as.domain.model.DetectedCat
-import com.example.robotjcontrolerfixedcamera_as.domain.model.Point2D
+import com.zamanifar.meowout_robotj.domain.model.DetectedCat
+import com.zamanifar.meowout_robotj.domain.model.Point2D
 
 fun interface CatDetector {
     fun detectCat(

@@ -80,7 +80,7 @@ app/
 └── src/
     ├── main/
     │   ├── AndroidManifest.xml
-    │   └── java/com/example/robotjcontrolerfixedcamera_as/
+    │   └── java/com/zamanifar/meowout_robotj/
     │       ├── MainActivity.kt
     │       ├── domain/
     │       │   ├── model/
@@ -123,7 +123,7 @@ app/
     │           ├── CameraOverlayCanvas.kt
     │           └── TelemetryHudPanel.kt
     └── test/
-        └── java/com/example/robotjcontrolerfixedcamera_as/
+        └── java/com/zamanifar/meowout_robotj/
             ├── ble/
             │   ├── BlePacketSerializerTest.kt
             │   └── BleRateLimitedQueueTest.kt

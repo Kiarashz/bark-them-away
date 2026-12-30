@@ -6,7 +6,7 @@
 
 ## 1. Pure-Kotlin Status Formatter Contract (`HudStatusBannerFormatter`)
 
-Located at `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/HudStatusBannerFormatter.kt`:
+Located at `app/src/main/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatter.kt`:
 
 ```kotlin
 enum class HudStatusSeverity {

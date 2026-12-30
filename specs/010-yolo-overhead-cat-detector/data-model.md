@@ -21,7 +21,7 @@
 
 ### 2. `YoloCatOutputDecoder` (Pure-Kotlin Tensor Codec & Post-Processor)
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.vision`  
+**Package**: `com.zamanifar.meowout_robotj.vision`  
 **Kind**: Stateless `internal object` (zero Android or LiteRT imports; 100% JVM-testable)
 
 | Constant / Parameter | Type | Default / Value | Description |
@@ -59,7 +59,7 @@
 
 ### 3. `YoloTfliteCatInferenceEngine` (Synchronous LiteRT Adapter)
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.vision`  
+**Package**: `com.zamanifar.meowout_robotj.vision`  
 **Kind**: `internal class` implementing `CatInferenceEngine` (`Closeable`)
 
 | Field / Resource | Type | Lifecycle / Ownership | Description |
@@ -93,14 +93,14 @@
 
 ### 4. `MlObjectCandidate` (Existing Intermediate Value Object — Unchanged)
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.vision`  
+**Package**: `com.zamanifar.meowout_robotj.vision`  
 **Fields**: `label: String` (always `"cat"` from YOLO engine), `confidence: Float`, `normalizedTop: Float`, `normalizedLeft: Float`, `normalizedBottom: Float`, `normalizedRight: Float`.
 
 ---
 
 ### 5. `DetectedCat` & `CatBoundingBoxPx` (Domain Model — Threshold Updated)
 
-**Package**: `com.example.robotjcontrolerfixedcamera_as.domain.model`
+**Package**: `com.zamanifar.meowout_robotj.domain.model`
 
 | Property / Constant | Previous Value | New Value | Validation / Invariant |
 |---|---|---|---|

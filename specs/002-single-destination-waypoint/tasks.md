@@ -25,7 +25,7 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 **Purpose**: Remove obsolete multi-step waypoint mode enums and button intents from the UI contract
 
-- [X] T001 Remove `WaypointSelectionMode` (`NONE`, `POINT_A`, `POINT_B`) and obsolete navigation button intents (`SetWaypointModeSelected`, `StartNavigationClicked`, `PauseNavigationClicked`, `ResetNavigationClicked`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerIntent.kt`
+- [X] T001 Remove `WaypointSelectionMode` (`NONE`, `POINT_A`, `POINT_B`) and obsolete navigation button intents (`SetWaypointModeSelected`, `StartNavigationClicked`, `PauseNavigationClicked`, `ResetNavigationClicked`) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerIntent.kt`
 
 ---
 
@@ -35,8 +35,8 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 **⚠️ CRITICAL**: Must be complete before user story implementation begins
 
-- [X] T002 [P] Update state machine unit tests to verify direct tap-to-drive transitions into `NAVIGATING` (including retargeting from `ARRIVED` and `NAVIGATING`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/control/SystemStateMachineTest.kt`
-- [X] T003 Update `SystemStateMachine.onStartNavigationRequested` to allow direct transitions into `NAVIGATING` from `READY_CALIBRATED`, `IDLE_UNSET`, `ARRIVED`, and `NAVIGATING` when `isHomographyValid`, `areWaypointsInBounds`, and `isPoseVisible` are true in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/state/SystemStateMachine.kt`
+- [X] T002 [P] Update state machine unit tests to verify direct tap-to-drive transitions into `NAVIGATING` (including retargeting from `ARRIVED` and `NAVIGATING`) in `app/src/test/java/com/zamanifar/meowout_robotj/control/SystemStateMachineTest.kt`
+- [X] T003 Update `SystemStateMachine.onStartNavigationRequested` to allow direct transitions into `NAVIGATING` from `READY_CALIBRATED`, `IDLE_UNSET`, `ARRIVED`, and `NAVIGATING` when `isHomographyValid`, `areWaypointsInBounds`, and `isPoseVisible` are true in `app/src/main/java/com/zamanifar/meowout_robotj/domain/state/SystemStateMachine.kt`
 
 **Checkpoint**: State machine ready for direct tap-to-drive workflow
 
@@ -52,13 +52,13 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T004 [P] [US1] Write unit tests for session activation on `"Connect BLE"`, implied `pointAMeters` snapshot from `RobotPose.positionMeters`, immediate `NAVIGATING` start on valid `ScreenTappedForWaypoint`, and mid-transit/post-arrival retargeting in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelTapToDriveTest.kt`
+- [X] T004 [P] [US1] Write unit tests for session activation on `"Connect BLE"`, implied `pointAMeters` snapshot from `RobotPose.positionMeters`, immediate `NAVIGATING` start on valid `ScreenTappedForWaypoint`, and mid-transit/post-arrival retargeting in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelTapToDriveTest.kt`
 
 ### Implementation for User Story 1
 
-- [X] T005 [P] [US1] Remove `"Set Point A"`, `"Set Point B"`, `"START NAV"` / `"PAUSE"`, and `"RESET"` toolbar buttons from `TelemetryHudPanel` while preserving `"EMERGENCY STOP"`, `"Connect BLE"` / `"Disconnect"`, `"Recalibrate Floor"`, telemetry readouts, and manual drive sliders in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
-- [X] T006 [US1] Update `ControllerViewModel` to remove `waypointSelectionMode`, enter active session (`READY_CALIBRATED`) upon `"Connect BLE"` connection, and process valid `ScreenTappedForWaypoint` taps by setting implied `pointAMeters = currentPose.positionMeters` and `pointBMeters = projectedMeters` (`toleranceRadiusMeters = 0.10`) and immediately starting `ClosedLoopNavigationCoordinator` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [X] T007 [US1] Update `ControllerScreen` to remove `waypointSelectionMode` state collection and pass simplified parameters to `CameraOverlayCanvas` and `TelemetryHudPanel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T005 [P] [US1] Remove `"Set Point A"`, `"Set Point B"`, `"START NAV"` / `"PAUSE"`, and `"RESET"` toolbar buttons from `TelemetryHudPanel` while preserving `"EMERGENCY STOP"`, `"Connect BLE"` / `"Disconnect"`, `"Recalibrate Floor"`, telemetry readouts, and manual drive sliders in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
+- [X] T006 [US1] Update `ControllerViewModel` to remove `waypointSelectionMode`, enter active session (`READY_CALIBRATED`) upon `"Connect BLE"` connection, and process valid `ScreenTappedForWaypoint` taps by setting implied `pointAMeters = currentPose.positionMeters` and `pointBMeters = projectedMeters` (`toleranceRadiusMeters = 0.10`) and immediately starting `ClosedLoopNavigationCoordinator` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
+- [X] T007 [US1] Update `ControllerScreen` to remove `waypointSelectionMode` state collection and pass simplified parameters to `CameraOverlayCanvas` and `TelemetryHudPanel` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
 
 **Checkpoint**: User Story 1 (MVP) is complete and independently testable
 
@@ -72,11 +72,11 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 ### Tests for User Story 2 ⚠️
 
-- [X] T008 [P] [US2] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelTapToDriveTest.kt` verifying tap rejection and diagnostic `alertMessage` strings when (1) BLE is disconnected, (2) robot marker is not found (`detectedMarker == null` or `robotPose == null`), (3) robot is out of bounds (`!robotPose.isWithinBounds` where `normalizedPosition` $\notin [0.0, 1.0]^2$), and (4) tapped destination projects outside `[0.0..floorWidthMeters, 0.0..floorHeightMeters]`
+- [X] T008 [P] [US2] Add unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelTapToDriveTest.kt` verifying tap rejection and diagnostic `alertMessage` strings when (1) BLE is disconnected, (2) robot marker is not found (`detectedMarker == null` or `robotPose == null`), (3) robot is out of bounds (`!robotPose.isWithinBounds` where `normalizedPosition` $\notin [0.0, 1.0]^2$), and (4) tapped destination projects outside `[0.0..floorWidthMeters, 0.0..floorHeightMeters]`
 
 ### Implementation for User Story 2
 
-- [X] T009 [US2] Implement the ordered 4-stage tap validation pipeline (`REJECTED_NOT_CONNECTED`, `REJECTED_EMERGENCY_STOP`, `REJECTED_ROBOT_NOT_FOUND`, `REJECTED_ROBOT_OUT_OF_BOUNDS`, `REJECTED_TAP_OUT_OF_BOUNDS`) and user-facing `alertMessage` feedback in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T009 [US2] Implement the ordered 4-stage tap validation pipeline (`REJECTED_NOT_CONNECTED`, `REJECTED_EMERGENCY_STOP`, `REJECTED_ROBOT_NOT_FOUND`, `REJECTED_ROBOT_OUT_OF_BOUNDS`, `REJECTED_TAP_OUT_OF_BOUNDS`) and user-facing `alertMessage` feedback in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
 
 **Checkpoint**: User Stories 1 and 2 are complete and independently verified
 
@@ -90,8 +90,8 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 ### Implementation for User Story 3
 
-- [X] T010 [P] [US3] Update `CameraOverlayCanvas` to attach `detectTapGestures` unconditionally whenever `isRecalibrating == false` (removing `waypointSelectionMode` checks), retain exclusive `detectDragGestures` for `P0..P3` when `isRecalibrating == true`, and render the Point B target reticle (`toleranceRadiusMeters = 0.10`), implied `A -> B` dashed reference line, and live `Robot -> B` vector in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
-- [X] T011 [US3] Update `handleToggleRecalibrate`, `handleEmergencyStop`, and `handleDisconnectBle` in `ControllerViewModel` to clear active `NavigationWaypoints` and halt `ClosedLoopNavigationCoordinator` when entering calibration, triggering E-Stop, or disconnecting in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
+- [X] T010 [P] [US3] Update `CameraOverlayCanvas` to attach `detectTapGestures` unconditionally whenever `isRecalibrating == false` (removing `waypointSelectionMode` checks), retain exclusive `detectDragGestures` for `P0..P3` when `isRecalibrating == true`, and render the Point B target reticle (`toleranceRadiusMeters = 0.10`), implied `A -> B` dashed reference line, and live `Robot -> B` vector in `app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt`
+- [X] T011 [US3] Update `handleToggleRecalibrate`, `handleEmergencyStop`, and `handleDisconnectBle` in `ControllerViewModel` to clear active `NavigationWaypoints` and halt `ClosedLoopNavigationCoordinator` when entering calibration, triggering E-Stop, or disconnecting in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
 
 **Checkpoint**: All 3 User Stories are complete and integrated
 
@@ -101,7 +101,7 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 **Purpose**: Full unit test suite verification and debug APK build gate
 
-- [X] T012 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T012 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all unit test suites pass in `app/src/test/java/com/zamanifar/meowout_robotj/`
 - [X] T013 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/002-single-destination-waypoint/quickstart.md`
 
 ---
@@ -127,9 +127,9 @@ description: "Task list for Direct Tap-to-Drive Navigation After BLE Connection"
 
 ```bash
 # After completing T001-T003, these tasks touch completely separate files and can run in parallel:
-Task T004: "Write unit tests for tap-to-drive in app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelTapToDriveTest.kt"
-Task T005: "Remove Set Point A / Set Point B / START NAV / RESET buttons in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt"
-Task T010: "Enable always-on tap gestures when not recalibrating in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt"
+Task T004: "Write unit tests for tap-to-drive in app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelTapToDriveTest.kt"
+Task T005: "Remove Set Point A / Set Point B / START NAV / RESET buttons in app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt"
+Task T010: "Enable always-on tap gestures when not recalibrating in app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt"
 ```
 
 ---

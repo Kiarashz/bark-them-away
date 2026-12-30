@@ -28,7 +28,7 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 - [X] T001 Configure version catalog entries for Jetpack Compose, CameraX (`1.4.1`), OpenCV Android (`4.10.0`), Lifecycle ViewModel/Runtime KTX, and Kotlin Coroutines (`kotlinx-coroutines-android`, `kotlinx-coroutines-test`) in `gradle/libs.versions.toml`
 - [X] T002 Enable Jetpack Compose build features and declare runtime and unit test dependencies in `app/build.gradle.kts`
 - [X] T003 [P] Declare permissions (`CAMERA`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_FINE_LOCATION`), hardware feature declarations, and `MainActivity` activity entry in `app/src/main/AndroidManifest.xml`
-- [X] T004 [P] Create modular package directories (`domain/model`, `domain/state`, `ble`, `vision`, `homography`, `control`, `thermal`, `ui`) under `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/` and `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T004 [P] Create modular package directories (`domain/model`, `domain/state`, `ble`, `vision`, `homography`, `control`, `thermal`, `ui`) under `app/src/main/java/com/zamanifar/meowout_robotj/` and `app/src/test/java/com/zamanifar/meowout_robotj/`
 
 ---
 
@@ -38,13 +38,13 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [X] T005 [P] Create `Point2D` value object with `x: Double`, `y: Double`, `distanceTo(other: Point2D): Double`, and `angleTo(other: Point2D): Double` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/Point2D.kt`
-- [X] T006 [P] Create `SystemState` enum with values `DISCONNECTED`, `CONNECTING`, `IDLE_UNSET`, `READY_CALIBRATED`, `NAVIGATING`, `TRACKING_LOST`, `ARRIVED`, `EMERGENCY_STOP` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/SystemState.kt`
-- [X] T007 [P] Create `MotorCommand` model with `leftPwm: Int` ("Clamped left motor effort ∈ [-100, +100]"), `rightPwm: Int` ("Clamped right motor effort ∈ [-100, +100]"), and `timestampMs: Long` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/MotorCommand.kt`
-- [X] T008 [P] Create `TelemetrySnapshot` immutable UI state model with `systemState: SystemState`, `bleDeviceName: String?`, `robotPose: RobotPose?`, `headingErrorDeg: Double`, `crossTrackErrorMeters: Double`, `distanceToTargetMeters: Double?`, `lastMotorCommand: MotorCommand`, `visionFps: Double`, `endToEndLatencyMs: Long`, `isRecalibrating: Boolean`, `thermalStatusLevel: Int`, and `alertMessage: String?` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/TelemetrySnapshot.kt`
-- [X] T009 [P] Create `ControllerIntent` sealed interface defining operator UI intents (`ConnectBleClicked`, `DisconnectBleClicked`, `ManualDriveChanged`, `ToggleRecalibrateClicked`, `UpdateCalibrationHandle`, `ConfirmCalibrationClicked`, `ResetCalibrationClicked`, `SetWaypointModeSelected`, `ScreenTappedForWaypoint`, `StartNavigationClicked`, `PauseNavigationClicked`, `ResetNavigationClicked`, `EmergencyStopClicked`, `AcknowledgeEmergencyStopClicked`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerIntent.kt`
-- [X] T010 Write JVM unit tests for `SystemStateMachine` transition table and safety guard rejections in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/control/SystemStateMachineTest.kt`
-- [X] T011 Implement atomic `StateFlow`-driven `SystemStateMachine` enforcing all state transition guards and safety overrides in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/state/SystemStateMachine.kt`
+- [X] T005 [P] Create `Point2D` value object with `x: Double`, `y: Double`, `distanceTo(other: Point2D): Double`, and `angleTo(other: Point2D): Double` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/Point2D.kt`
+- [X] T006 [P] Create `SystemState` enum with values `DISCONNECTED`, `CONNECTING`, `IDLE_UNSET`, `READY_CALIBRATED`, `NAVIGATING`, `TRACKING_LOST`, `ARRIVED`, `EMERGENCY_STOP` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/SystemState.kt`
+- [X] T007 [P] Create `MotorCommand` model with `leftPwm: Int` ("Clamped left motor effort ∈ [-100, +100]"), `rightPwm: Int` ("Clamped right motor effort ∈ [-100, +100]"), and `timestampMs: Long` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/MotorCommand.kt`
+- [X] T008 [P] Create `TelemetrySnapshot` immutable UI state model with `systemState: SystemState`, `bleDeviceName: String?`, `robotPose: RobotPose?`, `headingErrorDeg: Double`, `crossTrackErrorMeters: Double`, `distanceToTargetMeters: Double?`, `lastMotorCommand: MotorCommand`, `visionFps: Double`, `endToEndLatencyMs: Long`, `isRecalibrating: Boolean`, `thermalStatusLevel: Int`, and `alertMessage: String?` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/TelemetrySnapshot.kt`
+- [X] T009 [P] Create `ControllerIntent` sealed interface defining operator UI intents (`ConnectBleClicked`, `DisconnectBleClicked`, `ManualDriveChanged`, `ToggleRecalibrateClicked`, `UpdateCalibrationHandle`, `ConfirmCalibrationClicked`, `ResetCalibrationClicked`, `SetWaypointModeSelected`, `ScreenTappedForWaypoint`, `StartNavigationClicked`, `PauseNavigationClicked`, `ResetNavigationClicked`, `EmergencyStopClicked`, `AcknowledgeEmergencyStopClicked`) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerIntent.kt`
+- [X] T010 Write JVM unit tests for `SystemStateMachine` transition table and safety guard rejections in `app/src/test/java/com/zamanifar/meowout_robotj/control/SystemStateMachineTest.kt`
+- [X] T011 Implement atomic `StateFlow`-driven `SystemStateMachine` enforcing all state transition guards and safety overrides in `app/src/main/java/com/zamanifar/meowout_robotj/domain/state/SystemStateMachine.kt`
 
 **Checkpoint**: Foundation ready — `SystemStateMachine` and core models verified via unit tests; user story implementation can now proceed
 
@@ -60,18 +60,18 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T012 [P] [US1] Write unit tests for 5-byte Apitor BLE packet serialization (`[0xAB, 0xCD, leftInt8, rightInt8, xorChecksum]`) and reference test vectors (`[0,0]`, `[+70,+70]`, `[-50,+50]`) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializerTest.kt`
-- [X] T013 [P] [US1] Write unit tests for 20 Hz (50 ms) conflated single-element overwrite queue and $3\times$ `[0, 0]` Emergency Stop burst in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt`
+- [X] T012 [P] [US1] Write unit tests for 5-byte Apitor BLE packet serialization (`[0xAB, 0xCD, leftInt8, rightInt8, xorChecksum]`) and reference test vectors (`[0,0]`, `[+70,+70]`, `[-50,+50]`) in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializerTest.kt`
+- [X] T013 [P] [US1] Write unit tests for 20 Hz (50 ms) conflated single-element overwrite queue and $3\times$ `[0, 0]` Emergency Stop burst in `app/src/test/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueueTest.kt`
 
 ### Implementation for User Story 1
 
-- [X] T014 [P] [US1] Implement `BlePacketSerializer` formatting `toPacketBytes(): ByteArray` with `byteArrayOf(0xAB.toByte(), 0xCD.toByte(), leftPwm.toByte(), rightPwm.toByte(), checksumByte)` where `checksumByte = (0xAB xor 0xCD xor (leftPwm and 0xFF) xor (rightPwm and 0xFF)).toByte()` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializer.kt`
-- [X] T015 [P] [US1] Define `BleTransportDriver` interface and `BleConnectionStatus` state model in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleTransportDriver.kt`
-- [X] T016 [US1] Implement `BleRateLimitedQueue` with single-element overwrite (`Channel.CONFLATED`), 50 ms minimum dispatch interval (20 Hz max), and unthrottled $3\times$ `[0, 0]` Emergency Stop burst in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueue.kt`
-- [X] T017 [US1] Implement `AndroidBleGattDriver` with device name prefix filtering (`"Apitor"`, `"Robot J"`, `"RobotJ"`), 10,000 ms connection timeout, `WRITE_TYPE_NO_RESPONSE` GATT characteristic writes, and auto-reconnect on disconnect in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/AndroidBleGattDriver.kt`
-- [X] T018 [US1] Implement `ControllerViewModel` Slice 1 state management (`ConnectBleClicked`, `DisconnectBleClicked`, `ManualDriveChanged`, `EmergencyStopClicked`, `AcknowledgeEmergencyStopClicked`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [X] T019 [P] [US1] Implement `TelemetryHudPanel` with BLE connection status badge, manual left/right motor diagnostic sliders, motor PWM indicators, persistent red **EMERGENCY STOP** button, and E-Stop lock modal in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
-- [X] T020 [US1] Implement `ControllerScreen` scaffold and runtime BLE/Camera permission launchers in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/MainActivity.kt`
+- [X] T014 [P] [US1] Implement `BlePacketSerializer` formatting `toPacketBytes(): ByteArray` with `byteArrayOf(0xAB.toByte(), 0xCD.toByte(), leftPwm.toByte(), rightPwm.toByte(), checksumByte)` where `checksumByte = (0xAB xor 0xCD xor (leftPwm and 0xFF) xor (rightPwm and 0xFF)).toByte()` in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializer.kt`
+- [X] T015 [P] [US1] Define `BleTransportDriver` interface and `BleConnectionStatus` state model in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleTransportDriver.kt`
+- [X] T016 [US1] Implement `BleRateLimitedQueue` with single-element overwrite (`Channel.CONFLATED`), 50 ms minimum dispatch interval (20 Hz max), and unthrottled $3\times$ `[0, 0]` Emergency Stop burst in `app/src/main/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueue.kt`
+- [X] T017 [US1] Implement `AndroidBleGattDriver` with device name prefix filtering (`"Apitor"`, `"Robot J"`, `"RobotJ"`), 10,000 ms connection timeout, `WRITE_TYPE_NO_RESPONSE` GATT characteristic writes, and auto-reconnect on disconnect in `app/src/main/java/com/zamanifar/meowout_robotj/ble/AndroidBleGattDriver.kt`
+- [X] T018 [US1] Implement `ControllerViewModel` Slice 1 state management (`ConnectBleClicked`, `DisconnectBleClicked`, `ManualDriveChanged`, `EmergencyStopClicked`, `AcknowledgeEmergencyStopClicked`) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
+- [X] T019 [P] [US1] Implement `TelemetryHudPanel` with BLE connection status badge, manual left/right motor diagnostic sliders, motor PWM indicators, persistent red **EMERGENCY STOP** button, and E-Stop lock modal in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
+- [X] T020 [US1] Implement `ControllerScreen` scaffold and runtime BLE/Camera permission launchers in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt` and `app/src/main/java/com/zamanifar/meowout_robotj/MainActivity.kt`
 
 **Checkpoint**: User Story 1 (MVP) is complete and independently testable — wireless motor actuation and Emergency Stop safeguards are operational
 
@@ -87,18 +87,18 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T021 [P] [US2] Write unit tests for 4-corner marker centroid calculation and top-edge heading angle $\theta_{\text{px}} = \text{atan2}(c_1.y - c_0.y, c_1.x - c_0.x) \in [-\pi, \pi]$ in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/ArUcoPoseExtractorTest.kt`
-- [X] T022 [P] [US2] Write unit tests for 2D position and circular wrap-around angle Exponential Moving Average (EMA) smoothing in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/PoseSmootherTest.kt`
+- [X] T021 [P] [US2] Write unit tests for 4-corner marker centroid calculation and top-edge heading angle $\theta_{\text{px}} = \text{atan2}(c_1.y - c_0.y, c_1.x - c_0.x) \in [-\pi, \pi]$ in `app/src/test/java/com/zamanifar/meowout_robotj/vision/ArUcoPoseExtractorTest.kt`
+- [X] T022 [P] [US2] Write unit tests for 2D position and circular wrap-around angle Exponential Moving Average (EMA) smoothing in `app/src/test/java/com/zamanifar/meowout_robotj/vision/PoseSmootherTest.kt`
 
 ### Implementation for User Story 2
 
-- [X] T023 [P] [US2] Create `DetectedMarker` model with `id: Int`, `cornersPx: List<Point2D>` ("Exactly 4 sub-pixel refined corner coordinates [c0, c1, c2, c3] in clockwise order starting from top-left"), `centroidPx: Point2D`, `headingRadPx: Double` ("Orientation angle θ_px = atan2(c1.y - c0.y, c1.x - c0.x) ∈ [-π, π]"), `timestampMs: Long`, and `detectionLatencyMs: Long` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/DetectedMarker.kt`
-- [X] T024 [P] [US2] Define `MarkerDetector` interface and implement `ArUcoPoseExtractor` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/MarkerDetector.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/ArUcoPoseExtractor.kt`
-- [X] T025 [P] [US2] Implement `PoseSmoother` for circular angle and coordinate EMA filtering in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/PoseSmoother.kt`
-- [X] T026 [US2] Implement `OpenCvArUcoDetector` supporting `DICT_4X4_50` and `DICT_6X6_250` with `CornerRefineMethod.CORNER_REFINE_SUBPIX` and `try-finally` `mat.release()` memory management in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/OpenCvArUcoDetector.kt`
-- [X] T027 [US2] Implement `CameraFrameAnalyzer` using CameraX `STRATEGY_KEEP_ONLY_LATEST`, zero-copy `YUV_420_888` plane-0 grayscale extraction, `Dispatchers.Default` vision processing, rolling FPS counter, and `try-finally` `imageProxy.close()` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`
-- [X] T028 [P] [US2] Implement `CameraOverlayCanvas` rendering the detected ArUco marker bounding box, tag ID text label, center point dot, and forward heading arrow in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
-- [X] T029 [US2] Integrate live CameraX `PreviewView` with ultra-wide `0.5x` zoom (`setZoomRatio(0.5f)`), `CameraFrameAnalyzer`, `CameraOverlayCanvas`, and vision FPS telemetry into `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T023 [P] [US2] Create `DetectedMarker` model with `id: Int`, `cornersPx: List<Point2D>` ("Exactly 4 sub-pixel refined corner coordinates [c0, c1, c2, c3] in clockwise order starting from top-left"), `centroidPx: Point2D`, `headingRadPx: Double` ("Orientation angle θ_px = atan2(c1.y - c0.y, c1.x - c0.x) ∈ [-π, π]"), `timestampMs: Long`, and `detectionLatencyMs: Long` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/DetectedMarker.kt`
+- [X] T024 [P] [US2] Define `MarkerDetector` interface and implement `ArUcoPoseExtractor` in `app/src/main/java/com/zamanifar/meowout_robotj/vision/MarkerDetector.kt` and `app/src/main/java/com/zamanifar/meowout_robotj/vision/ArUcoPoseExtractor.kt`
+- [X] T025 [P] [US2] Implement `PoseSmoother` for circular angle and coordinate EMA filtering in `app/src/main/java/com/zamanifar/meowout_robotj/vision/PoseSmoother.kt`
+- [X] T026 [US2] Implement `OpenCvArUcoDetector` supporting `DICT_4X4_50` and `DICT_6X6_250` with `CornerRefineMethod.CORNER_REFINE_SUBPIX` and `try-finally` `mat.release()` memory management in `app/src/main/java/com/zamanifar/meowout_robotj/vision/OpenCvArUcoDetector.kt`
+- [X] T027 [US2] Implement `CameraFrameAnalyzer` using CameraX `STRATEGY_KEEP_ONLY_LATEST`, zero-copy `YUV_420_888` plane-0 grayscale extraction, `Dispatchers.Default` vision processing, rolling FPS counter, and `try-finally` `imageProxy.close()` in `app/src/main/java/com/zamanifar/meowout_robotj/vision/CameraFrameAnalyzer.kt`
+- [X] T028 [P] [US2] Implement `CameraOverlayCanvas` rendering the detected ArUco marker bounding box, tag ID text label, center point dot, and forward heading arrow in `app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt`
+- [X] T029 [US2] Integrate live CameraX `PreviewView` with ultra-wide `0.5x` zoom (`setZoomRatio(0.5f)`), `CameraFrameAnalyzer`, `CameraOverlayCanvas`, and vision FPS telemetry into `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt` and `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
 
 **Checkpoint**: User Stories 1 AND 2 are functional — live 30 FPS overhead fiducial tracking and visual pose overlays are active alongside BLE controls
 
@@ -114,17 +114,17 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T030 [P] [US3] Write unit tests for $3 \times 3$ homography matrix $H$ computation, forward/inverse point projection, ground heading vector projection $\theta_{\text{floor}}$, quad convexity validation, and dynamic recalibration in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/homography/HomographyMathTest.kt`
-- [X] T031 [P] [US3] Write unit tests for saving, restoring, and resetting calibration corner handles and floor dimensions in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/homography/CalibrationRepositoryTest.kt`
+- [X] T030 [P] [US3] Write unit tests for $3 \times 3$ homography matrix $H$ computation, forward/inverse point projection, ground heading vector projection $\theta_{\text{floor}}$, quad convexity validation, and dynamic recalibration in `app/src/test/java/com/zamanifar/meowout_robotj/homography/HomographyMathTest.kt`
+- [X] T031 [P] [US3] Write unit tests for saving, restoring, and resetting calibration corner handles and floor dimensions in `app/src/test/java/com/zamanifar/meowout_robotj/homography/CalibrationRepositoryTest.kt`
 
 ### Implementation for User Story 3
 
-- [X] T032 [P] [US3] Create `HomographyCalibration` model with `imageCornersPx: List<Point2D>`, `floorWidthMeters: Double` ("default 2.0 m; must be > 0.1"), `floorHeightMeters: Double` ("default 1.5 m; must be > 0.1"), `matrixH: DoubleArray`, and `inverseMatrixH: DoubleArray`, enforcing `imageCornersPx.size == 4` and "Polygon formed by [p0, p1, p2, p3] MUST be strictly convex and non-degenerate (det(H) != 0)" in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/HomographyCalibration.kt`
-- [X] T033 [P] [US3] Create `RobotPose` model with `positionMeters: Point2D`, `normalizedPosition: Point2D` ("Normalized floor coordinates (x / W, y / H) where inside calibrated bounds corresponds to [0.0, 1.0] × [0.0, 1.0]"), `headingRadFloor: Double` ("Smoothed ground-plane heading angle θ_floor ∈ [-π, π], computed by projecting both centroidPx and centroidPx + (cos(headingRadPx), sin(headingRadPx)) through H"), `rawCentroidPx: Point2D`, `rawCornersPx: List<Point2D>`, `markerId: Int`, `isWithinBounds: Boolean` ("true iff normalizedPosition.x in 0.0..1.0 && normalizedPosition.y in 0.0..1.0"), and `timestampMs: Long` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/RobotPose.kt`
-- [X] T034 [US3] Define `HomographySolver` interface and implement `HomographyMath` (8-DOF projective linear solver, `imageToFloor`, `floorToImage`, and two-point forward vector `transformHeading`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/homography/HomographySolver.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/homography/HomographyMath.kt`
-- [X] T035 [US3] Implement `CalibrationRepository` with `SharedPreferences` storage and default inset corner reset (`[0.15, 0.15]` to `[0.85, 0.85]`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/homography/CalibrationRepository.kt`
-- [X] T036 [P] [US3] Add interactive 4-corner draggable calibration handles (`p0..p3`) and calibrated floor quadrilateral rendering to `CameraOverlayCanvas` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
-- [X] T037 [US3] Wire `ToggleRecalibrateClicked` (pausing navigation first if active), `UpdateCalibrationHandle`, `ConfirmCalibrationClicked`, `ResetCalibrationClicked`, and ground-projected `RobotPose` telemetry into `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T032 [P] [US3] Create `HomographyCalibration` model with `imageCornersPx: List<Point2D>`, `floorWidthMeters: Double` ("default 2.0 m; must be > 0.1"), `floorHeightMeters: Double` ("default 1.5 m; must be > 0.1"), `matrixH: DoubleArray`, and `inverseMatrixH: DoubleArray`, enforcing `imageCornersPx.size == 4` and "Polygon formed by [p0, p1, p2, p3] MUST be strictly convex and non-degenerate (det(H) != 0)" in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/HomographyCalibration.kt`
+- [X] T033 [P] [US3] Create `RobotPose` model with `positionMeters: Point2D`, `normalizedPosition: Point2D` ("Normalized floor coordinates (x / W, y / H) where inside calibrated bounds corresponds to [0.0, 1.0] × [0.0, 1.0]"), `headingRadFloor: Double` ("Smoothed ground-plane heading angle θ_floor ∈ [-π, π], computed by projecting both centroidPx and centroidPx + (cos(headingRadPx), sin(headingRadPx)) through H"), `rawCentroidPx: Point2D`, `rawCornersPx: List<Point2D>`, `markerId: Int`, `isWithinBounds: Boolean` ("true iff normalizedPosition.x in 0.0..1.0 && normalizedPosition.y in 0.0..1.0"), and `timestampMs: Long` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/RobotPose.kt`
+- [X] T034 [US3] Define `HomographySolver` interface and implement `HomographyMath` (8-DOF projective linear solver, `imageToFloor`, `floorToImage`, and two-point forward vector `transformHeading`) in `app/src/main/java/com/zamanifar/meowout_robotj/homography/HomographySolver.kt` and `app/src/main/java/com/zamanifar/meowout_robotj/homography/HomographyMath.kt`
+- [X] T035 [US3] Implement `CalibrationRepository` with `SharedPreferences` storage and default inset corner reset (`[0.15, 0.15]` to `[0.85, 0.85]`) in `app/src/main/java/com/zamanifar/meowout_robotj/homography/CalibrationRepository.kt`
+- [X] T036 [P] [US3] Add interactive 4-corner draggable calibration handles (`p0..p3`) and calibrated floor quadrilateral rendering to `CameraOverlayCanvas` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt`
+- [X] T037 [US3] Wire `ToggleRecalibrateClicked` (pausing navigation first if active), `UpdateCalibrationHandle`, `ConfirmCalibrationClicked`, `ResetCalibrationClicked`, and ground-projected `RobotPose` telemetry into `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt` and `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: User Stories 1, 2, AND 3 are functional — camera pixel coordinates and headings are projected into calibrated metric floor space with persistent, on-demand recalibration
 
@@ -140,16 +140,16 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T038 [P] [US4] Write unit tests for PID + Cross-Track steering $\omega(t)$, integral anti-windup clamping ($\pm 30\%$), pivot-in-place turn mode ($|\Delta \theta| > 90^\circ$ until $\le 20^\circ$), approach deceleration ramp, differential PWM clamping `[-100, +100]`, and 3-tick `ARRIVED` confirmation in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/control/PidMotionControllerTest.kt`
+- [X] T038 [P] [US4] Write unit tests for PID + Cross-Track steering $\omega(t)$, integral anti-windup clamping ($\pm 30\%$), pivot-in-place turn mode ($|\Delta \theta| > 90^\circ$ until $\le 20^\circ$), approach deceleration ramp, differential PWM clamping `[-100, +100]`, and 3-tick `ARRIVED` confirmation in `app/src/test/java/com/zamanifar/meowout_robotj/control/PidMotionControllerTest.kt`
 
 ### Implementation for User Story 4
 
-- [X] T039 [P] [US4] Create `NavigationWaypoints` model with `pointAMeters: Point2D?`, `pointBMeters: Point2D?`, `toleranceRadiusMeters: Double` ("Arrival threshold R_target (default 0.05 m / 5 cm; configurable 0.02..0.50 m)"), `rampDistanceMeters: Double` ("Approach deceleration ramp radius D_ramp (default 0.30 m)"), and `isComplete` ("Both pointAMeters and pointBMeters are non-null and lie within [0, W] × [0, H]") in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/NavigationWaypoints.kt`
-- [X] T040 [P] [US4] Create `PidControllerConfig` model with `kp: Double = 45.0`, `ki: Double = 2.0`, `kd: Double = 8.0`, `kCrossTrack: Double = 25.0`, `maxIntegralEffort: Double = 30.0` ("Anti-windup clamp ceiling (default 30.0 PWM units)"), `cruiseSpeedPwm: Int = 70` ("Base forward effort percentage V_cruise (default 70, range 20..100)"), `turnSlowdownFactor: Double = 0.8`, `pivotEnterThresholdRad: Double = Math.PI / 2` ("Heading error above which robot pivots in place (90° = π/2)"), and `pivotExitThresholdRad: Double = Math.PI / 9` ("Heading error below which robot resumes forward motion (20° = π/9)") in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/PidControllerConfig.kt`
-- [X] T041 [US4] Implement `PidMotionController` computing normalized ground-plane heading error $\Delta \theta \in [-\pi, \pi]$, perpendicular cross-track distance $e(t)$ to segment $AB$, pivot-in-place hysteresis, speed scaling profile, and clamped `MotorCommand` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/PidMotionController.kt`
-- [X] T042 [US4] Implement `ClosedLoopNavigationCoordinator` running the fixed-rate 20 Hz (50 ms) control ticker coroutine, 3-consecutive-tick `ARRIVED` verification, arrival chime playback, and end-to-end latency tracking in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/ClosedLoopNavigationCoordinator.kt`
-- [X] T043 [P] [US4] Render green Point A marker, red Point B marker with arrival tolerance circle, and live Robot $\to$ Point B path vector line on `CameraOverlayCanvas` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/CameraOverlayCanvas.kt`
-- [X] T044 [US4] Wire `SetWaypointModeSelected`, `ScreenTappedForWaypoint`, `StartNavigationClicked`, `PauseNavigationClicked`, `ResetNavigationClicked`, and live navigation telemetry (`headingErrorDeg`, `crossTrackErrorMeters`, `distanceToTargetMeters`, `endToEndLatencyMs`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt` and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T039 [P] [US4] Create `NavigationWaypoints` model with `pointAMeters: Point2D?`, `pointBMeters: Point2D?`, `toleranceRadiusMeters: Double` ("Arrival threshold R_target (default 0.05 m / 5 cm; configurable 0.02..0.50 m)"), `rampDistanceMeters: Double` ("Approach deceleration ramp radius D_ramp (default 0.30 m)"), and `isComplete` ("Both pointAMeters and pointBMeters are non-null and lie within [0, W] × [0, H]") in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/NavigationWaypoints.kt`
+- [X] T040 [P] [US4] Create `PidControllerConfig` model with `kp: Double = 45.0`, `ki: Double = 2.0`, `kd: Double = 8.0`, `kCrossTrack: Double = 25.0`, `maxIntegralEffort: Double = 30.0` ("Anti-windup clamp ceiling (default 30.0 PWM units)"), `cruiseSpeedPwm: Int = 70` ("Base forward effort percentage V_cruise (default 70, range 20..100)"), `turnSlowdownFactor: Double = 0.8`, `pivotEnterThresholdRad: Double = Math.PI / 2` ("Heading error above which robot pivots in place (90° = π/2)"), and `pivotExitThresholdRad: Double = Math.PI / 9` ("Heading error below which robot resumes forward motion (20° = π/9)") in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/PidControllerConfig.kt`
+- [X] T041 [US4] Implement `PidMotionController` computing normalized ground-plane heading error $\Delta \theta \in [-\pi, \pi]$, perpendicular cross-track distance $e(t)$ to segment $AB$, pivot-in-place hysteresis, speed scaling profile, and clamped `MotorCommand` in `app/src/main/java/com/zamanifar/meowout_robotj/control/PidMotionController.kt`
+- [X] T042 [US4] Implement `ClosedLoopNavigationCoordinator` running the fixed-rate 20 Hz (50 ms) control ticker coroutine, 3-consecutive-tick `ARRIVED` verification, arrival chime playback, and end-to-end latency tracking in `app/src/main/java/com/zamanifar/meowout_robotj/control/ClosedLoopNavigationCoordinator.kt`
+- [X] T043 [P] [US4] Render green Point A marker, red Point B marker with arrival tolerance circle, and live Robot $\to$ Point B path vector line on `CameraOverlayCanvas` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/CameraOverlayCanvas.kt`
+- [X] T044 [US4] Wire `SetWaypointModeSelected`, `ScreenTappedForWaypoint`, `StartNavigationClicked`, `PauseNavigationClicked`, `ResetNavigationClicked`, and live navigation telemetry (`headingErrorDeg`, `crossTrackErrorMeters`, `distanceToTargetMeters`, `endToEndLatencyMs`) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt` and `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: User Stories 1–4 are complete — end-to-end autonomous point-to-point navigation from Point A to Point B is operational
 
@@ -165,15 +165,15 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T045 [P] [US5] Write unit tests for 300 ms optical loss cutoff (`NAVIGATING` $\to$ `TRACKING_LOST` + `PWM=[0,0]`), $\le 3.0\text{ s}$ pose recovery (`TRACKING_LOST` $\to$ `NAVIGATING`), $> 3.0\text{ s}$ escalation (`TRACKING_LOST` $\to$ `EMERGENCY_STOP`), and out-of-bounds immediate stop in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/control/OpticalWatchdogTest.kt`
-- [X] T046 [P] [US5] Write unit tests for thermal state mitigation (`THERMAL_STATUS_SEVERE` / `THERMAL_STATUS_CRITICAL` triggering 720p downscale, ROI crop around last known robot pose, and 15 FPS frame throttle) in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManagerTest.kt`
+- [X] T045 [P] [US5] Write unit tests for 300 ms optical loss cutoff (`NAVIGATING` $\to$ `TRACKING_LOST` + `PWM=[0,0]`), $\le 3.0\text{ s}$ pose recovery (`TRACKING_LOST` $\to$ `NAVIGATING`), $> 3.0\text{ s}$ escalation (`TRACKING_LOST` $\to$ `EMERGENCY_STOP`), and out-of-bounds immediate stop in `app/src/test/java/com/zamanifar/meowout_robotj/control/OpticalWatchdogTest.kt`
+- [X] T046 [P] [US5] Write unit tests for thermal state mitigation (`THERMAL_STATUS_SEVERE` / `THERMAL_STATUS_CRITICAL` triggering 720p downscale, ROI crop around last known robot pose, and 15 FPS frame throttle) in `app/src/test/java/com/zamanifar/meowout_robotj/thermal/ThermalAdaptationManagerTest.kt`
 
 ### Implementation for User Story 5
 
-- [X] T047 [US5] Implement `OpticalWatchdog` evaluating frame age against the 300 ms loss threshold, 3,000 ms escalation timeout, and `RobotPose.isWithinBounds` normalized $[0.0, 1.0] \times [0.0, 1.0]$ boundary check in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/OpticalWatchdog.kt`
-- [X] T048 [US5] Implement `ThermalAdaptationManager` registering `PowerManager.OnThermalStatusChangedListener` (API 29+), computing dynamic ROI/FPS/resolution policy, and releasing CPU wake locks on activity pause/stop in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/thermal/ThermalAdaptationManager.kt`
-- [X] T049 [US5] Integrate `OpticalWatchdog` and `ThermalAdaptationManager` into `ClosedLoopNavigationCoordinator`, `CameraFrameAnalyzer`, and `ControllerViewModel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/control/ClosedLoopNavigationCoordinator.kt`, `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt`, and `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModel.kt`
-- [X] T050 [US5] Add `TRACKING_LOST` recovery countdown banner, out-of-bounds fault alert, and thermal throttling badge to `TelemetryHudPanel` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T047 [US5] Implement `OpticalWatchdog` evaluating frame age against the 300 ms loss threshold, 3,000 ms escalation timeout, and `RobotPose.isWithinBounds` normalized $[0.0, 1.0] \times [0.0, 1.0]$ boundary check in `app/src/main/java/com/zamanifar/meowout_robotj/control/OpticalWatchdog.kt`
+- [X] T048 [US5] Implement `ThermalAdaptationManager` registering `PowerManager.OnThermalStatusChangedListener` (API 29+), computing dynamic ROI/FPS/resolution policy, and releasing CPU wake locks on activity pause/stop in `app/src/main/java/com/zamanifar/meowout_robotj/thermal/ThermalAdaptationManager.kt`
+- [X] T049 [US5] Integrate `OpticalWatchdog` and `ThermalAdaptationManager` into `ClosedLoopNavigationCoordinator`, `CameraFrameAnalyzer`, and `ControllerViewModel` in `app/src/main/java/com/zamanifar/meowout_robotj/control/ClosedLoopNavigationCoordinator.kt`, `app/src/main/java/com/zamanifar/meowout_robotj/vision/CameraFrameAnalyzer.kt`, and `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerViewModel.kt`
+- [X] T050 [US5] Add `TRACKING_LOST` recovery countdown banner, out-of-bounds fault alert, and thermal throttling badge to `TelemetryHudPanel` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: All 5 User Stories are complete and hardened for real-world indoor operation
 
@@ -184,7 +184,7 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 **Purpose**: Release optimization rules, full unit test verification, and debug APK compilation gate
 
 - [X] T051 [P] Add R8/ProGuard keep rules for OpenCV native JNI bindings in `app/src/main/keepRules/rules.keep`
-- [X] T052 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all 9 unit test suites pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T052 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest`) and verify all 9 unit test suites pass in `app/src/test/java/com/zamanifar/meowout_robotj/`
 - [X] T053 Assemble debug APK (`.\gradlew.bat assembleDebug`) and verify all acceptance criteria in `specs/001-vision-guided-robot-nav/quickstart.md`
 
 ---
@@ -214,13 +214,13 @@ description: "Actionable, dependency-ordered task list for Vision-Guided Robotic
 
 ```bash
 # 1. Launch User Story 1 unit tests in parallel:
-Task T012: "Write unit tests for 5-byte Apitor BLE packet serialization in app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializerTest.kt"
-Task T013: "Write unit tests for 20 Hz conflated single-element overwrite queue in app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ble/BleRateLimitedQueueTest.kt"
+Task T012: "Write unit tests for 5-byte Apitor BLE packet serialization in app/src/test/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializerTest.kt"
+Task T013: "Write unit tests for 20 Hz conflated single-element overwrite queue in app/src/test/java/com/zamanifar/meowout_robotj/ble/BleRateLimitedQueueTest.kt"
 
 # 2. Launch independent BLE components in parallel:
-Task T014: "Implement BlePacketSerializer in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BlePacketSerializer.kt"
-Task T015: "Define BleTransportDriver interface in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ble/BleTransportDriver.kt"
-Task T019: "Implement TelemetryHudPanel in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt"
+Task T014: "Implement BlePacketSerializer in app/src/main/java/com/zamanifar/meowout_robotj/ble/BlePacketSerializer.kt"
+Task T015: "Define BleTransportDriver interface in app/src/main/java/com/zamanifar/meowout_robotj/ble/BleTransportDriver.kt"
+Task T019: "Implement TelemetryHudPanel in app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt"
 ```
 
 ---

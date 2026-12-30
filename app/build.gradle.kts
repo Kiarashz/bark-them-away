@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.robotjcontrolerfixedcamera_as"
+    namespace = "com.zamanifar.meowout_robotj"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.robotjcontrolerfixedcamera_as"
+        applicationId = "com.zamanifar.meowout_robotj"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

@@ -70,7 +70,7 @@ app/
     ├── main/
     │   ├── assets/
     │   │   └── efficientdet_lite2.tflite
-    │   └── java/com/example/robotjcontrolerfixedcamera_as/
+    │   └── java/com/zamanifar/meowout_robotj/
     │       ├── domain/model/
     │       │   └── DetectedCat.kt
     │       └── vision/
@@ -78,7 +78,7 @@ app/
     │           ├── CatDetector.kt
     │           └── MlCatDetector.kt
     └── test/
-        └── java/com/example/robotjcontrolerfixedcamera_as/vision/
+        └── java/com/zamanifar/meowout_robotj/vision/
             └── MlCatDetectorTest.kt
 ```
 

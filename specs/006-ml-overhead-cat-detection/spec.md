@@ -17,7 +17,7 @@ Replace the heuristic contrast/contour-based `OpenCvCatDetector` in the Android 
 - **Current Issues in Production**:
   1. **False Positives**: `OpenCvCatDetector` relies on a naive local luminance contrast filter (`absdiff` with a 45x45 box filter), which falsely triggers on high-contrast static floor items, cabinet door frames, and light reflections.
   2. **False Negatives**: Real moving or stationary cats are NOT detected. The frontal-face Haar cascade (`haarcascade_frontalcatface_extended.xml`) requires a cat face looking directly into the camera lens, which fails under overhead camera angles. Additionally, motion blur and fur texture cause the contrast heuristic's strict shape rules (extent/circularity) to reject real cats.
-- **Contract Interface**: `com.example.robotjcontrolerfixedcamera_as.vision.CatDetector`
+- **Contract Interface**: `com.zamanifar.meowout_robotj.vision.CatDetector`
   ```kotlin
   fun interface CatDetector {
       fun detectCat(

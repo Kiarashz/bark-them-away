@@ -74,7 +74,7 @@
 
 ### 5. Android Instrumented Test Fixture Strategy (`FR-012` / `SC-005`)
 
-- **Decision**: Add `app/src/androidTest/java/com/example/robotjcontrolerfixedcamera_as/vision/YoloCatDetectorInstrumentedTest.kt` that instantiates real `MlCatDetector(appContext = targetContext)` backed by bundled `cat_detector_yolo11n_fp16.tflite` and verifies:
+- **Decision**: Add `app/src/androidTest/java/com/zamanifar/meowout_robotj/vision/YoloCatDetectorInstrumentedTest.kt` that instantiates real `MlCatDetector(appContext = targetContext)` backed by bundled `cat_detector_yolo11n_fp16.tflite` and verifies:
   1. **Model asset loading & lifecycle**: Confirms `cat_detector_yolo11n_fp16.tflite` opens cleanly from app assets, executes synchronous inference without exception, and releases resources idempotently on `close()`.
   2. **Negative (no-cat) overhead room verification**: Evaluates synthetic negative room patterns (empty matte floor, bright cabinet-glare gradient, tiled floor checkerboard) AND every image under `app/src/androidTest/assets/cat_test_fixtures/negative/`, asserting `detectCat(...) == null` at default `0.45f` confidence.
   3. **Positive (overhead cat) verification**: Loads overhead cat image(s) from `app/src/androidTest/assets/cat_test_fixtures/positive/` (decoded via Android `BitmapFactory` into upright `argbPixels` matching `CameraFrameAnalyzer`'s production input path), asserts `result != null`, `result.confidence >= DetectedCat.MIN_CAT_CONFIDENCE`, and valid clamped pixel bounding box.

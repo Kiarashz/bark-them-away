@@ -36,8 +36,8 @@ description: "Task list for High-Resolution Overhead Cat Detection & Reflection 
 
 **⚠️ CRITICAL**: Must be complete before user story implementation begins
 
-- [X] T003 [P] Update `DetectedCat.MIN_CAT_CONFIDENCE = 0.60f` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/DetectedCat.kt`
-- [X] T004 [P] Extend `CatDetector.detectCat(...)` with optional `argbPixels: IntArray? = null` (default `null` for backward compatibility) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CatDetector.kt`
+- [X] T003 [P] Update `DetectedCat.MIN_CAT_CONFIDENCE = 0.60f` in `app/src/main/java/com/zamanifar/meowout_robotj/domain/model/DetectedCat.kt`
+- [X] T004 [P] Extend `CatDetector.detectCat(...)` with optional `argbPixels: IntArray? = null` (default `null` for backward compatibility) in `app/src/main/java/com/zamanifar/meowout_robotj/vision/CatDetector.kt`
 
 **Checkpoint**: Foundational dependencies, bundled `.tflite` asset, and `CatDetector` contract ready
 
@@ -53,11 +53,11 @@ description: "Task list for High-Resolution Overhead Cat Detection & Reflection 
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [X] T005 [P] [US1] Update unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetectorTest.kt` to verify strict `"cat"`-only category matching (rejecting `"whiskers"`, `"carnivora"`, `"chair"`, `"tv"`, etc.), strict `0.60f` score threshold enforcement (rejecting `< 0.60f` glare candidates such as `0.54f`), and `1.5x` robot ArUco chassis overlap exclusion
+- [X] T005 [P] [US1] Update unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/vision/MlCatDetectorTest.kt` to verify strict `"cat"`-only category matching (rejecting `"whiskers"`, `"carnivora"`, `"chair"`, `"tv"`, etc.), strict `0.60f` score threshold enforcement (rejecting `< 0.60f` glare candidates such as `0.54f`), and `1.5x` robot ArUco chassis overlap exclusion
 
 ### Implementation for User Story 1
 
-- [X] T006 [US1] Update `MlCatDetector` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetector.kt` to restrict `isSemanticCatLabel(label)` strictly to `"cat"` (`categoryName.equals("cat", ignoreCase = true)`), enforce `minConfidence = DetectedCat.MIN_CAT_CONFIDENCE` (`0.60f`), and resample `448x448` (`MODEL_INPUT_WIDTH = 448`, `MODEL_INPUT_HEIGHT = 448`) RGB buffers from either full-color `argbPixels` or grayscale `lumaBytes`
+- [X] T006 [US1] Update `MlCatDetector` in `app/src/main/java/com/zamanifar/meowout_robotj/vision/MlCatDetector.kt` to restrict `isSemanticCatLabel(label)` strictly to `"cat"` (`categoryName.equals("cat", ignoreCase = true)`), enforce `minConfidence = DetectedCat.MIN_CAT_CONFIDENCE` (`0.60f`), and resample `448x448` (`MODEL_INPUT_WIDTH = 448`, `MODEL_INPUT_HEIGHT = 448`) RGB buffers from either full-color `argbPixels` or grayscale `lumaBytes`
 
 **Checkpoint**: User Story 1 (glare & non-cat false positive rejection) is complete and unit-tested
 
@@ -71,12 +71,12 @@ description: "Task list for High-Resolution Overhead Cat Detection & Reflection 
 
 ### Tests for User Story 2 ⚠️
 
-- [X] T007 [P] [US2] Add unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetectorTest.kt` verifying full-color `argbPixels` RGB extraction into the `448x448` `EfficientDet-Lite2` input buffer and accurate top-down `DetectedCat` bounding-box & `groundContactPx` projection
+- [X] T007 [P] [US2] Add unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/vision/MlCatDetectorTest.kt` verifying full-color `argbPixels` RGB extraction into the `448x448` `EfficientDet-Lite2` input buffer and accurate top-down `DetectedCat` bounding-box & `groundContactPx` projection
 
 ### Implementation for User Story 2
 
-- [X] T008 [US2] Implement `MediaPipeOnDeviceCatInferenceEngine` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/MlCatDetector.kt` using `com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector`, `BaseOptions.builder().setModelAssetPath("efficientdet_lite2.tflite")`, `setCategoryAllowlist(listOf("cat"))`, `setScoreThreshold(minConfidence)` (`0.60f`), and `RunningMode.LIVE_STREAM` (`detectAsync(mpImage, timestampMs)`) with monotonic timestamp handling
-- [X] T009 [US2] Update `CameraFrameAnalyzer` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CameraFrameAnalyzer.kt` to extract `YUV_420_888` color planes on ~5 Hz cat detection ticks inside `try-finally { imageProxy.close() }`, convert and rotate to upright `argbPixels`, and pass `argbPixels` into `catDetector.detectCat(...)`
+- [X] T008 [US2] Implement `MediaPipeOnDeviceCatInferenceEngine` in `app/src/main/java/com/zamanifar/meowout_robotj/vision/MlCatDetector.kt` using `com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector`, `BaseOptions.builder().setModelAssetPath("efficientdet_lite2.tflite")`, `setCategoryAllowlist(listOf("cat"))`, `setScoreThreshold(minConfidence)` (`0.60f`), and `RunningMode.LIVE_STREAM` (`detectAsync(mpImage, timestampMs)`) with monotonic timestamp handling
+- [X] T009 [US2] Update `CameraFrameAnalyzer` in `app/src/main/java/com/zamanifar/meowout_robotj/vision/CameraFrameAnalyzer.kt` to extract `YUV_420_888` color planes on ~5 Hz cat detection ticks inside `try-finally { imageProxy.close() }`, convert and rotate to upright `argbPixels`, and pass `argbPixels` into `catDetector.detectCat(...)`
 
 **Checkpoint**: User Stories 1 and 2 are complete — MediaPipe + EfficientDet-Lite2 runs on full-color upright CameraX frames with strict `"cat"` allowlist and `0.60f` threshold
 
@@ -90,8 +90,8 @@ description: "Task list for High-Resolution Overhead Cat Detection & Reflection 
 
 ### Implementation & Verification for User Story 3
 
-- [X] T010 [P] [US3] Verify `MlCatDetector(appContext = context.applicationContext, minConfidence = DetectedCat.MIN_CAT_CONFIDENCE)` initialization and `DisposableEffect` cleanup in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
-- [X] T011 [P] [US3] Verify all unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelCatAutoTargetTest.kt` and `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerViewModelRepellentSoundTest.kt` pass with `DetectedCat.MIN_CAT_CONFIDENCE = 0.60f`
+- [X] T010 [P] [US3] Verify `MlCatDetector(appContext = context.applicationContext, minConfidence = DetectedCat.MIN_CAT_CONFIDENCE)` initialization and `DisposableEffect` cleanup in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
+- [X] T011 [P] [US3] Verify all unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelCatAutoTargetTest.kt` and `app/src/test/java/com/zamanifar/meowout_robotj/ui/ControllerViewModelRepellentSoundTest.kt` pass with `DetectedCat.MIN_CAT_CONFIDENCE = 0.60f`
 
 **Checkpoint**: All 3 User Stories are complete and integrated
 
@@ -101,7 +101,7 @@ description: "Task list for High-Resolution Overhead Cat Detection & Reflection 
 
 **Purpose**: Full JVM unit test suite execution and debug APK build verification
 
-- [X] T012 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest --no-daemon`) and verify all tests pass in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/`
+- [X] T012 Execute full JVM unit test suite (`.\gradlew.bat testDebugUnitTest --no-daemon`) and verify all tests pass in `app/src/test/java/com/zamanifar/meowout_robotj/`
 - [X] T013 Assemble debug APK (`.\gradlew.bat assembleDebug --no-daemon`) and verify `app/src/main/assets/efficientdet_lite2.tflite` is packaged cleanly per `specs/008-mediapipe-efficientdet-cat/quickstart.md`
 
 ---
@@ -133,8 +133,8 @@ Task T001: "Add com.google.mediapipe:tasks-vision to gradle/libs.versions.toml a
 Task T002: "Download efficientdet_lite2.tflite into app/src/main/assets/efficientdet_lite2.tflite"
 
 # Phase 2 parallel execution:
-Task T003: "Update DetectedCat.MIN_CAT_CONFIDENCE = 0.60f in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/domain/model/DetectedCat.kt"
-Task T004: "Extend CatDetector.detectCat with optional argbPixels in app/src/main/java/com/example/robotjcontrolerfixedcamera_as/vision/CatDetector.kt"
+Task T003: "Update DetectedCat.MIN_CAT_CONFIDENCE = 0.60f in app/src/main/java/com/zamanifar/meowout_robotj/domain/model/DetectedCat.kt"
+Task T004: "Extend CatDetector.detectCat with optional argbPixels in app/src/main/java/com/zamanifar/meowout_robotj/vision/CatDetector.kt"
 ```
 
 ---

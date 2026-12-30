@@ -29,7 +29,7 @@
 
 **CRITICAL**: `TelemetryHudPanel.kt` status banner integration (`T005`, `T007`) and formatter unit tests (`T008`) depend on this phase.
 
-- [X] T002 Create pure-Kotlin `HudStatusSeverity`, `HudStatusBannerState`, and `HudStatusBannerFormatter.resolve(telemetry: TelemetrySnapshot)` implementing deterministic priority `FAULT > WARNING > INFO > IDLE` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/HudStatusBannerFormatter.kt`
+- [X] T002 Create pure-Kotlin `HudStatusSeverity`, `HudStatusBannerState`, and `HudStatusBannerFormatter.resolve(telemetry: TelemetrySnapshot)` implementing deterministic priority `FAULT > WARNING > INFO > IDLE` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatter.kt`
 
 **Checkpoint**: Formatter model and priority resolution compiled cleanly; UI and test work can proceed in parallel.
 
@@ -43,8 +43,8 @@
 
 ### Implementation for User Story 1
 
-- [X] T003 [US1] Move `CalibrationOverlayBar` out of the overlapping `Box(Modifier.weight(1f))` camera preview container into the outer `Column` directly below the camera preview when `telemetry.isRecalibrating == true` (keeping `EmergencyStopModal` active in both modes) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
-- [X] T004 [US1] Lock the calibration status/error `Text` inside `CalibrationOverlayBar` to fixed 2-line height (`minLines = 2`, `maxLines = 2`, `lineHeight = 15.sp`, `overflow = TextOverflow.Ellipsis`) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/ControllerScreen.kt`
+- [X] T003 [US1] Move `CalibrationOverlayBar` out of the overlapping `Box(Modifier.weight(1f))` camera preview container into the outer `Column` directly below the camera preview when `telemetry.isRecalibrating == true` (keeping `EmergencyStopModal` active in both modes) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
+- [X] T004 [US1] Lock the calibration status/error `Text` inside `CalibrationOverlayBar` to fixed 2-line height (`minLines = 2`, `maxLines = 2`, `lineHeight = 15.sp`, `overflow = TextOverflow.Ellipsis`) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/ControllerScreen.kt`
 
 **Checkpoint**: User Story 1 is complete and testable on device/emulator — `B2` and `B3` are fully accessible during calibration without changing normal control HUD layout.
 
@@ -58,8 +58,8 @@
 
 ### Implementation for User Story 2
 
-- [X] T005 [US2] Replace the three conditional bottom status blocks (`TRACKING_LOST` row, `BOUNDARY FAULT` row, and unbounded `alertMessage` text) with a single permanent fixed-height status slot (`Modifier.fillMaxWidth().height(38.dp)`) backed by `HudStatusBannerFormatter.resolve(telemetry)` (`maxLines = 2`, `lineHeight = 14.sp`, `overflow = TextOverflow.Ellipsis` and single-line trailing badge) in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
-- [X] T006 [US2] Constrain `modeSubtext` in the Point B Mode switch bar to `maxLines = 1`, `softWrap = false`, and `overflow = TextOverflow.Ellipsis` in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
+- [X] T005 [US2] Replace the three conditional bottom status blocks (`TRACKING_LOST` row, `BOUNDARY FAULT` row, and unbounded `alertMessage` text) with a single permanent fixed-height status slot (`Modifier.fillMaxWidth().height(38.dp)`) backed by `HudStatusBannerFormatter.resolve(telemetry)` (`maxLines = 2`, `lineHeight = 14.sp`, `overflow = TextOverflow.Ellipsis` and single-line trailing badge) in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
+- [X] T006 [US2] Constrain `modeSubtext` in the Point B Mode switch bar to `maxLines = 1`, `softWrap = false`, and `overflow = TextOverflow.Ellipsis` in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
 
 **Checkpoint**: User Story 2 is complete — HUD bottom section and Point B Mode switch bar maintain invariant vertical height under all telemetry transitions.
 
@@ -73,8 +73,8 @@
 
 ### Implementation for User Story 3
 
-- [X] T007 [US3] Wire severity-specific background/text colors (`FAULT` `#5D1010`/`#FF8A80`, `WARNING` `#4E342E`/`#FFD54F` + `#FFAB91`, `INFO` `#1A1A1A`/`#FFB74D`, `IDLE` `#1A1A1A`/`#9E9E9E`) into the fixed-height status slot in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/TelemetryHudPanel.kt`
-- [X] T008 [P] [US3] Create JVM unit test suite `HudStatusBannerFormatterTest` covering priority precedence (`FAULT > WARNING > INFO > IDLE`), negative-clamped `trackingLostRemainingMs` countdown formatting (`"E-Stop in %.1fs"`), blank/whitespace alert fallback to `"Ready"`, and `robotPose.isWithinBounds == false` fault trigger in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/HudStatusBannerFormatterTest.kt`
+- [X] T007 [US3] Wire severity-specific background/text colors (`FAULT` `#5D1010`/`#FF8A80`, `WARNING` `#4E342E`/`#FFD54F` + `#FFAB91`, `INFO` `#1A1A1A`/`#FFB74D`, `IDLE` `#1A1A1A`/`#9E9E9E`) into the fixed-height status slot in `app/src/main/java/com/zamanifar/meowout_robotj/ui/TelemetryHudPanel.kt`
+- [X] T008 [P] [US3] Create JVM unit test suite `HudStatusBannerFormatterTest` covering priority precedence (`FAULT > WARNING > INFO > IDLE`), negative-clamped `trackingLostRemainingMs` countdown formatting (`"E-Stop in %.1fs"`), blank/whitespace alert fallback to `"Ready"`, and `robotPose.isWithinBounds == false` fault trigger in `app/src/test/java/com/zamanifar/meowout_robotj/ui/HudStatusBannerFormatterTest.kt`
 
 **Checkpoint**: All user stories (`US1`, `US2`, `US3`) are complete with visual severity hierarchy and unit test coverage.
 
@@ -144,5 +144,5 @@ Worker C (Unit Tests):        T008  (HudStatusBannerFormatterTest.kt)
 ## Notes
 
 - PowerShell 5.1 does not support `&&`; use `;` when chaining commands in PowerShell.
-- Pure-Kotlin UI policy/formatter classes live in `app/src/main/java/com/example/robotjcontrolerfixedcamera_as/ui/` alongside unit tests in `app/src/test/java/com/example/robotjcontrolerfixedcamera_as/ui/` (matching Feature `012` conventions).
+- Pure-Kotlin UI policy/formatter classes live in `app/src/main/java/com/zamanifar/meowout_robotj/ui/` alongside unit tests in `app/src/test/java/com/zamanifar/meowout_robotj/ui/` (matching Feature `012` conventions).
 - `TelemetrySnapshot.mode` and `alertMessage` remain bounded only in display (`maxLines`/`TextOverflow.Ellipsis`), preserving upstream WebSocket and state fields unmodified.

@@ -52,14 +52,14 @@ specs/003-fullscreen-floor-calibration/
 ### Source Code (repository root)
 
 ```text
-app/src/main/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/main/java/com/zamanifar/meowout_robotj/
 └── ui/
     ├── CameraOverlayCanvas.kt
     ├── ControllerScreen.kt
     ├── ControllerViewModel.kt
     └── TelemetryHudPanel.kt
 
-app/src/test/java/com/example/robotjcontrolerfixedcamera_as/
+app/src/test/java/com/zamanifar/meowout_robotj/
 └── ui/
     ├── CameraViewportMapperTest.kt
     └── ControllerViewModelRecalibrateTest.kt
